@@ -1,0 +1,18 @@
+# Cloudflare Worker for the extension's anonymous usage counts. See stats/README.md.
+name = "clickup-uploader-stats"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "clickup-uploader-stats"
+database_id = "874a0fb6-aff8-4080-89fb-4103791f7ed2"
+
+# Daily clean-up of rows past the retention period.
+[triggers]
+crons = ["17 3 * * *"]
+
+# No request logs: the Worker must not keep IPs or headers.
+[observability]
+enabled = false

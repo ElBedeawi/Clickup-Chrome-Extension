@@ -4,6 +4,7 @@
 import { getAttachment } from '../lib/attachments-db.js';
 import { getPrefs, setPrefs } from '../lib/storage.js';
 import { hydrateLinks } from '../lib/links.js';
+import { track } from '../lib/usage.js';
 
 hydrateLinks();
 
@@ -45,6 +46,7 @@ function setUpSpeed(video) {
     b.addEventListener('click', () => {
       const speed = Number(b.dataset.speed);
       apply(speed);
+      track('viewer.speed');
       setPrefs({ viewer: { speed } }).catch(() => {});
     }),
   );

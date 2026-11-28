@@ -279,11 +279,12 @@
     return {};
   }
 
-  // File uploads go through XHR (for progress): answer the Brain² upload host here too.
+  // File uploads go through XHR (for progress): answer task attachments and the Brain² upload host here.
   const RealXHR = window.XMLHttpRequest;
   window.XMLHttpRequest = class extends RealXHR {
     open(method, url, ...rest) {
-      this.__demo = /^https:\/\/frontdoor-demo\.clickup\.com\/v1\/attachment/.test(url);
+      this.__task = /^https:\/\/api\.clickup\.com\/api\/v2\/task\/[^/]+\/attachment/.test(url);
+      this.__demo = this.__task || /^https:\/\/frontdoor-demo\.clickup\.com\/v1\/attachment/.test(url);
       if (!this.__demo) super.open(method, url, ...rest);
     }
     setRequestHeader(...args) {
@@ -292,7 +293,7 @@
     send(body) {
       if (!this.__demo) return super.send(body);
       const file = body.get('attachment');
-      brain.uploads++;
+      if (!this.__task) brain.uploads++;
       setTimeout(() => {
         this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 1 });
         Object.defineProperty(this, 'status', { value: 200 });
@@ -356,7 +357,12 @@
     if (url.hostname === 'frontdoor-demo.clickup.com') return json(brainApi(url, init));
     if (url.hostname === 'frontdoor-search.clickup-eu.com') return json({ data: { getAIModels: MODELS } });
     if (url.hostname !== 'api.clickup.com') return realFetch(input, init);
-    return json(API[url.pathname.replace('/api/v2', '')] ?? {});
+    const path = url.pathname.replace('/api/v2', '');
+    if (init?.method === 'POST' && /^\/list\/\d+\/task$/.test(path)) {
+      const { name } = JSON.parse(init.body || '{}');
+      return json({ id: '86c9demo1', name, url: 'https://app.clickup.com/t/86c9demo1', team_id: '1' });
+    }
+    return json(API[path] ?? {});
   };
 
   // ---------------------------------------------------------------------------

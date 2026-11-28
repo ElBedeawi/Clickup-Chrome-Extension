@@ -26,7 +26,7 @@ test (`tests/unit/firefox-manifest.test.mjs`) checks that every permission below
 **Listing URL:** https://addons.mozilla.org/en-US/firefox/addon/video-uploader-for-clickup/ · edit: https://addons.mozilla.org/en-US/developers/addon/video-uploader-for-clickup/edit
 
 **Summary** (max 250 chars):
-Record your screen or capture and annotate screenshots, then attach them to a new or existing ClickUp task from the Firefox sidebar. Uses your own ClickUp API token; talks only to ClickUp.
+Record your screen or capture and annotate screenshots, then attach them to a new or existing ClickUp task from the Firefox sidebar. Uses your own ClickUp API token; your content goes only to ClickUp.
 
 **Description:** use the Chrome description from `store/listing.md` with these edits:
 - "straight from Chrome's side panel" → "straight from the Firefox sidebar"
@@ -55,8 +55,9 @@ Record your screen or capture and annotate screenshots, then attach them to a ne
 5. Or skip the task: the Clips tab saves recordings to your workspace's Clips Hub, with ClickUp's transcript
 
 **Privacy policy field:** AMO wants the policy text, not just a URL. Paste a summary of `docs/privacy-policy.html`
-(what is handled, that it stays on-device until uploaded, api.clickup.com as the only destination, no analytics)
-followed by the link, and one sentence explaining the data-collection declaration.
+(what is handled, that it stays on-device until uploaded, ClickUp as the destination of all user content, the
+optional anonymous usage counts and how to turn them off) followed by the link, and one sentence explaining the
+data-collection declaration.
 
 ---
 
@@ -83,7 +84,13 @@ Declared as **required**, matching the Chrome Web Store "data usage" answers and
 | `authenticationInfo` | The user's ClickUp personal API token. Stored in the browser only and sent exclusively to `api.clickup.com` with each request. Also, only when they use the Clips tab ("Save to Clips") or the Brain tab, a short-lived ClickUp session token obtained from their existing sign-in (kept in memory; sent only to ClickUp's own hosts). |
 | `websiteContent` | Screen recordings and screenshots the user explicitly captures (a recording may include the user's own camera picture as a bubble, if they chose a camera), uploaded to the user's own ClickUp task when they press Create/Upload. |
 
-Nothing is sent to the developer or to any third party; there is no analytics, telemetry or remote code.
+Declared as **optional** (Firefox only allows this one as optional; the install prompt offers it and about:addons → Permissions and data can turn it off):
+
+| Category | What it covers here |
+|---|---|
+| `technicalAndInteraction` | Anonymous daily feature counts (for example "2 recordings, 1 screenshot, Brain tab opened"), the extension version, the browser name (always `firefox` here) and a days-since-install bucket, sent once per day of use to the developer's stats Worker (`clickup-uploader-stats.macawshub.workers.dev`). No ID, no IP kept, no URLs, no ClickUp data, nothing typed. Without this permission the extension neither counts nor sends (also on Firefox < 140, which has no such choice). Settings → "Share anonymous usage counts" turns it off too. |
+
+Nothing else is sent to the developer, and nothing to any third party; there is no remote code.
 `has_previous_consent` is not set (new listing).
 
 ---
@@ -121,5 +128,11 @@ background blur (off by default; loaded only when the user picks Medium or High 
 The CSP adds 'wasm-unsafe-eval' for that WebAssembly (no eval). The library has built-in usage
 logging to https://odml.pa.googleapis.com/v1/log that cannot be switched off; it is blocked twice:
 lib/background-blur.js refuses those fetches before they are made, and the CSP connect-src only
-allows ClickUp's own domains (https:// and wss:// on *.clickup.com and *.clickup-eu.com; the websocket and the EU host carry the Brain² tab's search and live answer). No data leaves the device.
+allows ClickUp's own domains (https:// and wss:// on *.clickup.com and *.clickup-eu.com; the websocket and the EU host carry the Brain² tab's search and live answer) plus our own stats Worker
+(one exact workers.dev host). Nothing from MediaPipe leaves the device.
+
+Usage counts (optional technicalAndInteraction data): lib/usage.js counts feature use locally and, with
+that permission granted, sends one JSON per day of use to our stats Worker (source: stats/worker.js in
+the repository). It holds only an allowlist of event counts (lib/usage-events.js), the version, the
+browser and a days-since-install bucket: no ID, URL, ClickUp data or typed text.
 ```

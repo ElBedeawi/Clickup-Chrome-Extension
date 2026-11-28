@@ -14,9 +14,13 @@ export const GECKO = {
   // ESR 128. Everything we rely on (storage.session, scripting, host permissions granted at install) is older.
   strict_min_version: '128.0',
   // Same answers as the Chrome Web Store listing: the API token and the user's own captures leave
-  // the device, to api.clickup.com only. Required for new AMO submissions since November 2025.
+  // the device, to ClickUp only. Required for new AMO submissions since November 2025.
+  // technicalAndInteraction: the anonymous daily feature counts (lib/usage.js). It can only be
+  // optional; Firefox 140+ offers it in the install prompt and about:addons, and lib/usage.js
+  // neither counts nor sends without it (nor on Firefox < 140, which has no such choice).
   data_collection_permissions: {
     required: ['authenticationInfo', 'websiteContent'],
+    optional: ['technicalAndInteraction'],
   },
 };
 

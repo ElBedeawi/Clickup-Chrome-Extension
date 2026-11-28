@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Privacy Policy — Video &amp; Screenshot Uploader for ClickUp</title>
-  <meta name="description" content="What the Video & Screenshot Uploader for ClickUp extension does with your data: everything stays in your browser until you send it to ClickUp; no servers, no analytics, no tracking." />
+  <meta name="description" content="What the Video & Screenshot Uploader for ClickUp extension does with your data: everything stays in your browser until you send it to ClickUp; the only thing sent to the developer is an anonymous daily count of which features were used, which you can turn off." />
   <link rel="canonical" href="https://clickup-uploader.macawshub.com/privacy-policy.html" />
   <link rel="icon" href="icon.png" />
   <link rel="stylesheet" href="site.css" />
@@ -26,7 +26,7 @@
   <h1>Privacy Policy</h1>
   <p class="meta">
     Video &amp; Screenshot Uploader for ClickUp — published by Wagih Elbedeawi<br />
-    Effective date: October 19, 2026
+    Effective date: November 28, 2026 (adds the anonymous usage counts)
   </p>
 
   <div class="summary">
@@ -34,14 +34,14 @@
     <ul>
       <li>Everything stays in your browser until you choose to send it to ClickUp.</li>
       <li>Data goes to ClickUp only: its API (<code>api.clickup.com</code>), using your own token. The optional Clips tab (“Save to Clips”) and Brain tab (chat with ClickUp Brain) also talk to ClickUp’s web-app hosts (<code>id.app.clickup.com</code>, your workspace’s <code>*.clickup.com</code> API host and, for the Brain tab, ClickUp’s search service, <code>frontdoor-search.clickup-eu.com</code> for EU workspaces), using your existing ClickUp sign-in in this browser.</li>
-      <li>The developer runs no servers for this extension and receives none of your data.</li>
-      <li>No analytics, no tracking, no ads, and nothing is ever sold.</li>
+      <li>The developer receives none of your content. The only thing the extension sends to the developer is an <a href="#usage-counts">anonymous daily count of which features were used</a> (no ID, no pages, no ClickUp data), which you can turn off in Settings.</li>
+      <li>No tracking, no ads, and nothing is ever sold.</li>
     </ul>
   </div>
 
   <h2>Who we are</h2>
   <p>
-    Video &amp; Screenshot Uploader for ClickUp (“the extension”) is a browser extension for Chrome and Firefox made by Wagih Elbedeawi (“the developer”, “we”).
+    Video &amp; Screenshot Uploader for ClickUp (“the extension”) is a browser extension for Google Chrome, Microsoft Edge (and other Chromium browsers) and Firefox made by Wagih Elbedeawi (“the developer”, “we”).
     It is an independent product and is not affiliated with, endorsed by or sponsored by ClickUp.
     “ClickUp” is a trademark of its owner and is used only to describe what the extension works with.
   </p>
@@ -86,6 +86,30 @@
     </tr>
   </table>
 
+  <h2 id="usage-counts">Anonymous usage counts</h2>
+  <p>
+    To learn which features are worth improving, the extension counts how often each feature is used, for example
+    “2 recordings, 1 screenshot, the Brain tab opened once”. Once a day of use is over, it sends that day’s counts in
+    one small message to the developer’s statistics service, a Cloudflare Worker at
+    <code>clickup-uploader-stats.macawshub.workers.dev</code>. The message contains only:
+  </p>
+  <ul>
+    <li>the count of each feature used that day, from a fixed list (opening the panel and its tabs, recording and its options such as camera, blur, resolution and length range, screenshots, editor tools, uploads to new or existing tasks, Save to Clips, Brain questions and their options, the viewer, the rating card);</li>
+    <li>the day, the extension version, the browser’s name (Chrome, Edge, Brave, Opera, “another Chromium browser” or Firefox; read from the browser’s own brand list, without its version or your operating system) and how long ago it was installed, as a range (for example “8–30 days”).</li>
+  </ul>
+  <p>
+    It contains <strong>no identifier</strong> of you or your browser, no web addresses, no ClickUp data (no tasks,
+    lists, workspaces, files, questions or anything you type), and no screen, camera or microphone content. The service
+    stores the message and the day it arrived; it does not keep IP addresses or request logs. Messages are deleted after
+    400 days and are only used, in aggregate, to decide what to improve. They are not shared with anyone.
+  </p>
+  <p>
+    <strong>Turning it off:</strong> it is on by default. Turn it off in the extension’s Settings → “Share anonymous
+    usage counts”; this also deletes the counts not yet sent. Settings → “What’s sent” shows the exact message. In
+    Firefox it also needs the optional “technical and interaction data” permission, which you can refuse at install
+    or turn off in about:addons → the extension → Permissions and data; Firefox versions before 140 never send it.
+  </p>
+
   <h2>Page access, screen, microphone and camera</h2>
   <ul>
     <li>
@@ -108,14 +132,14 @@
       analysed <strong>on your device</strong> to tell you apart from your background, using Google’s open-source
       MediaPipe library, which is packaged inside the extension. Frames and results never leave your browser. That
       library has built-in usage logging to Google; the extension blocks it, and the browser itself only lets the
-      extension connect to ClickUp.
+      extension connect to ClickUp and to the developer’s statistics service described above.
     </li>
   </ul>
 
   <h2>What we do not do</h2>
   <ul>
-    <li>We do not collect, receive or store your data on any server of ours.</li>
-    <li>We do not use analytics, telemetry, tracking pixels or advertising in the extension.</li>
+    <li>We do not collect, receive or store your content (recordings, screenshots, files, tasks, questions or anything you type) on any server of ours. The only data we receive are the <a href="#usage-counts">anonymous usage counts</a>.</li>
+    <li>We do not use tracking, tracking pixels, third-party analytics or advertising in the extension.</li>
     <li>We do not sell, rent or share your data with anyone, and do not use it for any purpose other than the feature you are using.</li>
     <li>We do not use your data to determine creditworthiness or for lending purposes.</li>
     <li>We do not load or run code from remote servers. Everything the extension runs is packaged inside it.</li>

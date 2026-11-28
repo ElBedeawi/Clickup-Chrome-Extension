@@ -37,3 +37,33 @@ test('without any chrome object (plain pages, tests) the Chrome wording is used'
   assert.equal(hasOffscreen(), false);
   assert.equal(browserName(), 'Chrome');
 });
+
+test('Chromium browsers are named in the wording (Edge, Brave, Opera…), never changing behaviour', async () => {
+  const { browserFamily, recordingNote } = await import('../../lib/platform.js');
+  const nav = (...brands) => ({ userAgentData: { brands: brands.map((brand) => ({ brand, version: '131' })) } });
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const as = (n) => Object.defineProperty(globalThis, 'navigator', { value: n, configurable: true });
+  globalThis.chrome = { sidePanel: {}, offscreen: {} };
+  try {
+    as(nav('Microsoft Edge', 'Chromium'));
+    assert.equal(browserName(), 'Edge');
+    assert.match(siteAccessHint(), /edge:\/\/extensions/);
+    assert.match(recordingNote(), /Stop it with Edge’s “Stop sharing” bar/);
+    assert.equal(canRecordTab(), true);
+    as(nav('Brave', 'Chromium'));
+    assert.equal(browserName(), 'Brave');
+    assert.match(siteAccessHint(), /brave:\/\/extensions/);
+    as(nav('Opera', 'Chromium'));
+    assert.equal(browserName(), 'Opera');
+    as(nav('Chromium', 'Not_A Brand'));
+    assert.equal(browserName(), 'your browser');
+    assert.match(siteAccessHint(), /chrome:\/\/extensions/);
+    assert.match(recordingNote(), /Stop it with the browser’s/);
+    as(nav('HeadlessChrome', 'Chromium'));
+    assert.equal(browserName(), 'Chrome');
+    assert.equal(browserFamily({ sidebar: true, nav: nav('Microsoft Edge') }), 'firefox');
+  } finally {
+    if (real) Object.defineProperty(globalThis, 'navigator', real);
+    else delete globalThis.navigator;
+  }
+});

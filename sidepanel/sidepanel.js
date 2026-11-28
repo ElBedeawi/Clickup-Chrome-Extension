@@ -6,7 +6,7 @@ import { listAttachments, deleteAttachment } from '../lib/attachments-db.js';
 import { captureScreenshot, openEditor } from '../lib/screenshot.js';
 import { createCaptureSession, recoverInterruptedRecording } from '../lib/capture-session.js';
 import { elapsedMs, countdownLeft, recordingPhase } from '../lib/recording-state.js';
-import { isSidebar, canRecordTab, browserName, keepPanelOpenHint } from '../lib/platform.js';
+import { isSidebar, canRecordTab, browserName, recordingNote } from '../lib/platform.js';
 import { createDetails } from './details.js';
 import { createRecorderCard } from './recorder-card.js';
 import { createBubbleStage } from './bubble-stage.js';
@@ -15,6 +15,8 @@ import { createRichEditor } from './rich-editor.js';
 import { createBrainChat } from './brain-chat.js';
 import { icon, hydrateIcons } from '../lib/icons.js';
 import { hydrateLinks } from '../lib/links.js';
+import { track, flushUsage, durationKey, getInstalledAt } from '../lib/usage.js';
+import { shouldAsk, noteSuccess, readRate, recordChoice, reviewUrl, storeName } from '../lib/rate-prompt.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,6 +84,11 @@ const el = {
   successLink: $('success-link'),
   successDetail: $('success-detail'),
   successAgain: $('success-again'),
+  rateCard: $('rate-card'),
+  rateText: $('rate-text'),
+  rateLink: $('rate-link'),
+  rateLater: $('rate-later'),
+  rateNever: $('rate-never'),
 };
 
 const state = {
@@ -396,6 +403,7 @@ el.location.addEventListener('toggle', () => {
 /** Switches the destination tab. `persist: false` when restoring the remembered one at boot. */
 function setMode(mode, { persist = true } = {}) {
   state.mode = mode;
+  track(`tab.${mode}`);
   el.tabs.forEach((tab) => {
     const active = tab.dataset.mode === mode;
     tab.classList.toggle('active', active);
@@ -556,6 +564,7 @@ function addFiles(files) {
  * which only lives as long as this panel does.
  */
 function openInTab(a) {
+  track('viewer.open');
   const url = a.dbId ? chrome.runtime.getURL(`viewer/viewer.html?id=${a.dbId}`) : a.url;
   chrome.tabs.create({ url }).catch((err) => showError(`Could not open the attachment: ${err.message}`));
 }
@@ -729,7 +738,7 @@ function pendingClips() {
  * clips-host decides the workspace (the one the signed-in ClickUp tab is viewing) and does the
  * mint + upload inside that tab. Shows the success card when everything went through.
  */
-async function submitClips(queue = pendingClips()) {
+async function submitClips(queue = pendingClips(), { auto = false } = {}) {
   showError('');
   if (!queue.length) return showError('Record or attach a video to save to Clips.');
 
@@ -748,6 +757,7 @@ async function submitClips(queue = pendingClips()) {
         });
         hubUrl = clipsHubUrl(res.workspaceId);
         a.clip = { status: 'done', hubUrl };
+        track(auto ? 'clips.save.auto' : 'clips.save.manual');
         // Forget it now, not on "Record another": closing the panel after the success card would
         // otherwise bring the file back as pending, and the next save would make a duplicate Clip.
         forgetPending(a);
@@ -755,6 +765,7 @@ async function submitClips(queue = pendingClips()) {
       } catch (err) {
         console.warn('[clip] upload failed', err?.status, err?.message);
         a.clip = { status: 'failed', error: err.message };
+        track('clips.err');
         failed++;
         // Signed out fails every clip the same way — stop early.
         if (err.status === 401) {
@@ -785,6 +796,7 @@ function showClipsSuccess(count, hubUrl) {
   el.successAgain.textContent = 'Record another';
   el.success.hidden = false;
   el.formArea.hidden = true;
+  afterSuccess();
 }
 
 el.btnAddFiles.addEventListener('click', () => el.fileInput.click());
@@ -952,7 +964,7 @@ function createLocalHost() {
 }
 
 const host = isSidebar() ? createLocalHost() : backgroundHost;
-if (isSidebar()) el.recNote.textContent = keepPanelOpenHint();
+el.recNote.textContent = recordingNote(); // names the browser (Edge, Brave…), or the Firefox note
 
 /** Firefox: a sidebar closed mid-recording leaves its chunks on disk — turn them into an attachment. */
 async function recoverAfterSidebarClosed() {
@@ -1068,11 +1080,15 @@ async function recControl(run, what) {
 
 el.btnPause.addEventListener('click', () => {
   if (state.recording?.pausedAt) recControl(() => host.resume(), 'resume the recording');
-  else recControl(() => host.pause(), 'pause the recording');
+  else {
+    track('rec.pause');
+    recControl(() => host.pause(), 'pause the recording');
+  }
 });
 
 el.btnMute.addEventListener('click', () => {
   const muted = !state.recording?.micMuted;
+  if (muted) track('rec.mute');
   recControl(() => host.setMicMuted(muted), muted ? 'mute the microphone' : 'unmute the microphone');
 });
 
@@ -1083,13 +1099,16 @@ el.btnMute.addEventListener('click', () => {
  * uploaded unasked. (Two Chrome windows with open panels, one started it and the other pressed
  * Stop: both own it and both would save; accepted.)
  */
-async function onRecordingEnded({ startedAt }) {
+async function onRecordingEnded(ended) {
+  const { startedAt } = ended;
   const owned = state.recordingOwned;
   state.recordingOwned = false;
+  // Counted once, by the panel that started or stopped it; ending during the countdown is a cancel.
+  if (owned && startedAt <= Date.now()) track('rec.end', durationKey(elapsedMs(ended)));
   await syncPending();
   if (!owned || state.mode !== 'clips' || !state.clipsAutoSave || state.busy) return;
   const fresh = state.attachments.filter((a) => a.dbId && a.createdAt >= startedAt && !a.clip && clipsEligible(a.file).ok);
-  if (fresh.length) submitClips(fresh);
+  if (fresh.length) submitClips(fresh, { auto: true });
 }
 
 chrome.storage.session.onChanged.addListener((changes) => {
@@ -1108,7 +1127,10 @@ let bubbleSendTimer = 0;
 let bubblePending = null;
 function sendBubble(bubble, { final }) {
   bubblePending = bubble;
-  if (final) recorderCard.setBubble(bubble);
+  if (final) {
+    recorderCard.setBubble(bubble);
+    track('rec.bubble.move');
+  }
   if (bubbleSendTimer) return;
   bubbleSendTimer = setTimeout(() => {
     bubbleSendTimer = 0;
@@ -1130,10 +1152,20 @@ el.btnRecord.addEventListener('click', async () => {
   el.recordHint.textContent = `Choose what to share in ${browserName()}’s picker…`;
   recorderCard.releaseDevices(); // the level meter and the preview hold the mic/camera; the recorder needs them
   try {
-    const res = await host.start(recorderCard.options());
+    const opts = recorderCard.options();
+    const res = await host.start(opts);
     el.recordHint.textContent = '';
     if (res?.ok) {
       state.recordingOwned = true;
+      track(
+        'rec.start',
+        `rec.src.${opts.source}`,
+        `rec.res.${opts.resolution}`,
+        opts.micDeviceId && !res.micError && 'rec.mic',
+        res.camera && 'rec.cam',
+        res.camera && opts.blur !== 'none' && `rec.blur.${opts.blur}`,
+        opts.delayMs > 0 && 'rec.countdown',
+      );
       if (res.micError) el.micNotice.hidden = false;
       if (res.cameraError) el.cameraNotice.hidden = false;
       if (res.blurError) {
@@ -1145,10 +1177,12 @@ el.btnRecord.addEventListener('click', async () => {
       el.recordHint.textContent = 'Recording cancelled.';
       recorderCard.setActive(!el.recordCard.hidden);
     } else {
+      track('rec.err');
       showError(`Could not start recording: ${res?.error || 'unknown error'}`);
     }
   } catch (err) {
     el.recordHint.textContent = '';
+    track('rec.err');
     showError(`Could not start recording: ${err.message}`);
   } finally {
     el.btnRecord.disabled = false;
@@ -1161,7 +1195,10 @@ el.btnStop.addEventListener('click', async () => {
   try {
     const res = await host.stop();
     if (!res?.ok) showError(`Recording stopped with an error: ${res?.error || 'unknown error'}`);
-    else if (res.cancelled) el.recordHint.textContent = 'Recording cancelled.';
+    else if (res.cancelled) {
+      el.recordHint.textContent = 'Recording cancelled.';
+      track('rec.cancel');
+    }
   } catch (err) {
     showError(err.message);
   } finally {
@@ -1215,9 +1252,13 @@ async function onScreenshot(mode) {
       mode === 'visible' ? 15_000 : 5 * 60_000,
       'Screenshot timed out. Reload the page you’re capturing and try again.',
     );
-    if (shot) await openEditor(shot.draftId, shot.tab);
+    if (shot) {
+      track(`shot.${mode}`);
+      await openEditor(shot.draftId, shot.tab);
+    }
   } catch (err) {
     console.error('Screenshot failed', err);
+    track('shot.err');
     showError(`Screenshot failed: ${err.message}`);
   } finally {
     el.recordHint.textContent = '';
@@ -1276,11 +1317,13 @@ async function uploadPending(target) {
         updateProgress(a);
       }, target);
       a.status = 'done';
+      track(a.file.type.startsWith('video/') ? 'upload.video' : a.file.type.startsWith('image/') ? 'upload.image' : 'upload.file');
       forgetPending(a);
       a.dbId = undefined;
     } catch (err) {
       a.status = 'failed';
       a.error = err.message;
+      track('upload.err');
       // Bad token / out of storage will fail every file the same way — stop early.
       if (err.status === 401 || err.code === 'GBUSED_005') {
         queue.filter((q) => q.status === 'pending').forEach((q) => {
@@ -1342,10 +1385,12 @@ async function submit() {
           custom_fields: extra.custom_fields,
         });
         state.target = { id: task.id, url: task.url, name: task.name, customTaskIds: false, created: true, teamId: task.team_id };
+        track('task.new', usedDetails(extra) && 'task.details');
       } else {
         const found = await checkExistingTask();
         if (!found) return;
         state.target = found;
+        track('task.existing');
       }
     }
 
@@ -1361,6 +1406,7 @@ async function submit() {
       try {
         await api.createTaskComment(state.target.id, comment, state.target);
         state.commentPosted = true;
+        track('task.comment');
       } catch (err) {
         state.commentError = true;
         showTargetBanner();
@@ -1408,7 +1454,43 @@ function showSuccess(commented) {
   el.successAgain.textContent = t.created ? 'Create another' : 'Upload more';
   el.success.hidden = false;
   el.formArea.hidden = true;
+  afterSuccess();
 }
+
+/** "More details" had something filled in (assignees, tags, due date, custom fields). */
+function usedDetails(extra) {
+  return !!(extra?.assignees?.length || extra?.tags?.length || extra?.due_date || extra?.custom_fields?.length);
+}
+
+// ---------------------------------------------------------------------------
+// "Rate it" card: under the success card, only after things worked a few times (lib/rate-prompt.js)
+// ---------------------------------------------------------------------------
+
+async function afterSuccess() {
+  el.rateCard.hidden = true;
+  try {
+    await noteSuccess();
+    const demo = new URLSearchParams(location.search).get('rate') === '1'; // smoke test / store screenshots
+    if (!demo && !shouldAsk(await readRate(), await getInstalledAt(), Date.now())) return;
+    el.rateLink.href = reviewUrl();
+    el.rateText.textContent = `Finding this useful? A rating on the ${storeName()} helps other ClickUp users find it.`;
+    el.rateCard.hidden = false;
+    if (!demo) recordChoice('shown').catch(console.error);
+    track('rate.shown');
+  } catch (err) {
+    console.debug('[rate]', err?.message);
+  }
+}
+
+function closeRateCard(choice) {
+  el.rateCard.hidden = true;
+  track(`rate.${choice}`);
+  recordChoice(choice).catch(console.error);
+}
+
+el.rateLink.addEventListener('click', () => closeRateCard('click'));
+el.rateLater.addEventListener('click', () => closeRateCard('later'));
+el.rateNever.addEventListener('click', () => closeRateCard('never'));
 
 function resetForm() {
   state.target = null;
@@ -1424,6 +1506,7 @@ function resetForm() {
   el.commentDetails.open = false;
   el.targetBanner.hidden = true;
   el.success.hidden = true;
+  el.rateCard.hidden = true;
   el.formArea.hidden = false;
   showError('');
   render();
@@ -1467,6 +1550,8 @@ $('open-options').addEventListener('click', () => chrome.runtime.openOptionsPage
 $('no-token-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 onTokenChanged(applyToken);
+track('panel.open');
+flushUsage(); // yesterday's counts, if any; never waits or fails the panel
 // Pick up a recording that's still running, or ones finished while the panel was closed.
 applyRecordingState((await chrome.storage.session.get('recording')).recording);
 // Reopen on the destination tab used last, with its Clips settings.

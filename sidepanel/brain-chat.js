@@ -22,6 +22,7 @@ import { getGateway, dropGateway, createGatewaySocket } from '../lib/clickup-gat
 import { renderOps } from '../lib/quill-render.js';
 import { getTask, getListTasks } from '../lib/clickup-api.js';
 import { getPrefs, setPrefs } from '../lib/storage.js';
+import { track } from '../lib/usage.js';
 import { icon, brainLogo } from '../lib/icons.js';
 import { getSession, dropSession } from './webapp-session.js';
 
@@ -664,6 +665,15 @@ export function createBrainChat({ getWorkspace }) {
             { signal },
           );
           posted = true;
+          track(
+            'brain.ask',
+            asked.id === 'auto' ? 'brain.model.auto' : 'brain.model.other',
+            asked.reasoning && 'brain.reasoning',
+            sent.deepResearch && 'brain.deep',
+            sent.skill && 'brain.skill',
+            sent.items.length && 'brain.item',
+            attachments.length && 'brain.file',
+          );
           ids = { roomId, threadId: ids.threadId || invokeId, invokeId };
           if (current()) chat = { ...chat, workspaceId, roomId, threadId: ids.threadId };
         }
@@ -680,6 +690,7 @@ export function createBrainChat({ getWorkspace }) {
         });
       });
       live.abort();
+      track('brain.ok');
       if (!current()) return;
       setFinal(replyLi, reply, workspaceId);
       if (reply.conversationId) {
@@ -702,6 +713,7 @@ export function createBrainChat({ getWorkspace }) {
         else replyLi.remove();
         if (!el.log.children.length) el.intro.hidden = false;
       } else {
+        track('brain.err');
         setFailed(replyLi, err?.message || 'ClickUp Brain² could not answer.');
         if (!(err?.status >= 400) && !err?.code) console.warn('[brain]', err);
       }

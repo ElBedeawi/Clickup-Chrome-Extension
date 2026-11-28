@@ -1,6 +1,9 @@
 import { getToken, setToken, clearToken } from '../lib/storage.js';
 import { getUser } from '../lib/clickup-api.js';
 import { hydrateLinks } from '../lib/links.js';
+import { isSidebar } from '../lib/platform.js';
+import { track, getTelemetry, setTelemetryEnabled, previewPayload } from '../lib/usage.js';
+import { reviewUrl, storeName } from '../lib/rate-prompt.js';
 
 hydrateLinks();
 
@@ -55,6 +58,7 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   await setToken(input.value);
   await renderSaved();
+  if (input.value.trim()) track('token.saved');
   if (!input.value.trim()) {
     showStatus('Token cleared.', 'info');
     return;
@@ -67,6 +71,30 @@ testBtn.addEventListener('click', async () => {
   await renderSaved();
   await testConnection();
 });
+
+// --- Usage counts -------------------------------------------------------------------------
+
+const usageEnabled = document.getElementById('usage-enabled');
+const usagePreview = document.getElementById('usage-preview');
+document.getElementById('usage-firefox').hidden = !isSidebar();
+
+async function renderUsage() {
+  const { enabled } = await getTelemetry();
+  usageEnabled.checked = enabled;
+  usagePreview.textContent = enabled
+    ? `Today so far, sent once the day is over:\n${JSON.stringify(await previewPayload(), null, 2)}`
+    : 'Nothing: sharing is off.';
+}
+
+usageEnabled.addEventListener('change', async () => {
+  await setTelemetryEnabled(usageEnabled.checked);
+  await renderUsage();
+});
+await renderUsage();
+
+const rateStore = document.getElementById('rate-store');
+rateStore.href = reviewUrl();
+rateStore.textContent = `Rate it on the ${storeName()} ↗`;
 
 revokeBtn.addEventListener('click', async () => {
   await clearToken();

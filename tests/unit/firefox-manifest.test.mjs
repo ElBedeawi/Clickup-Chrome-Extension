@@ -30,6 +30,9 @@ test('declares the Firefox equivalents', () => {
   assert.match(gecko.strict_min_version, /^\d+\.\d+$/);
   assert.ok(Number(gecko.strict_min_version) >= 128, 'anything below 128 (ESR) cannot receive AMO updates');
   assert.ok(gecko.data_collection_permissions.required.length > 0, 'AMO rejects submissions without a data declaration');
+  // technicalAndInteraction may only be optional (Firefox refuses it under required).
+  assert.ok(!gecko.data_collection_permissions.required.includes('technicalAndInteraction'));
+  assert.deepEqual(gecko.data_collection_permissions.optional, ['technicalAndInteraction'], 'the usage counts need the optional declaration');
 });
 
 test('keeps identity, icons and host permissions identical to Chrome', () => {
@@ -57,7 +60,7 @@ test('every Firefox permission and data declaration is explained in the AMO list
   const listing = read('store/firefox-listing.md');
   for (const p of firefox.permissions) assert.ok(listing.includes(`\`${p}\``), `store/firefox-listing.md doesn't justify ${p}`);
   for (const h of firefox.host_permissions) assert.ok(listing.includes(`\`${h}\``), `store/firefox-listing.md doesn't justify ${h}`);
-  for (const d of GECKO.data_collection_permissions.required) {
+  for (const d of [...GECKO.data_collection_permissions.required, ...(GECKO.data_collection_permissions.optional ?? [])]) {
     assert.ok(listing.includes(`\`${d}\``), `store/firefox-listing.md doesn't explain the ${d} data declaration`);
   }
   assert.ok(listing.includes(GECKO.id), 'store/firefox-listing.md should record the add-on id');

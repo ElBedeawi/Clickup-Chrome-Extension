@@ -16,6 +16,8 @@ const JOBS = [
   { url: '/store/src/icon.html?size=48', w: 48, h: 48, out: 'icons/icon-48.png', transparent: true },
   { url: '/store/src/icon.html?size=128&pad=8', w: 128, h: 128, out: 'icons/icon-128.png', transparent: true },
   { url: '/store/src/icon.html?size=128&pad=16', w: 128, h: 128, out: 'store/images/store-icon-128.png', transparent: true },
+  // Edge Add-ons store logo (300x300 recommended), same proportions as the 128px store icon.
+  { url: '/store/src/icon.html?size=300&pad=38', w: 300, h: 300, out: 'store/images/store-logo-300.png', transparent: true },
   // Store listing images
   { url: '/store/src/screenshot.html?scene=new', w: 1280, h: 800, out: 'store/images/screenshot-1-record.png' },
   { url: '/store/src/editor-demo.html', w: 1280, h: 800, out: 'store/images/screenshot-2-annotate.png' },

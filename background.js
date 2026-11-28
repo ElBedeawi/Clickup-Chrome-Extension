@@ -17,6 +17,12 @@ if (chrome.sidePanel) {
   chrome.action.onClicked.addListener(() => chrome.sidebarAction.toggle());
 }
 
+// Install time, for the install-age bucket of the anonymous usage counts (lib/usage.js) and the
+// "rate it" card's waiting period (lib/rate-prompt.js). Updates keep the original.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') chrome.storage.local.set({ installedAt: Date.now() }).catch(console.error);
+});
+
 // ---------------------------------------------------------------------------
 // Recording coordinator
 //

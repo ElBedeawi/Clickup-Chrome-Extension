@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { recordingFileName } from '../../lib/recorder.js';
 import { screenshotFileName } from '../../lib/screenshot.js';
 import { toFirefoxManifest } from '../../scripts/lib/firefox-manifest.mjs';
+import { STATS_URL } from '../../lib/usage.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -34,6 +35,16 @@ test('every permission has a justification in the store listing', () => {
   const listing = read('store/listing.md');
   for (const p of manifest.permissions) assert.ok(listing.includes(`\`${p}\``), `store/listing.md doesn't justify ${p}`);
   for (const h of manifest.host_permissions) assert.ok(listing.includes(`\`${h}\``), `store/listing.md doesn't justify ${h}`);
+});
+
+test('the Edge Add-ons sheet lists every permission and the privacy policy', () => {
+  // Edge takes the Chrome zip as-is; its Privacy page asks for a justification per permission.
+  const edge = read('store/edge-listing.md');
+  for (const p of [...manifest.permissions, ...manifest.host_permissions]) {
+    assert.ok(edge.includes(`\`${p}\``), `store/edge-listing.md doesn't list ${p}`);
+  }
+  assert.ok(edge.includes('clickup-uploader.macawshub.com/privacy-policy.html'));
+  assert.ok(fs.existsSync(path.join(ROOT, 'store/images/store-logo-300.png')), 'Edge store logo missing (npm run render store-logo-300)');
 });
 
 test('the zip packager includes every top-level runtime path', () => {
@@ -67,7 +78,7 @@ test('the privacy policy is where both listings say it is', () => {
   assert.ok(read('store/firefox-listing.md').includes(url));
 });
 
-test('the CSP allows wasm (background blur) but no eval, and connections only to ClickUp', () => {
+test('the CSP allows wasm (background blur) but no eval, and connections only to ClickUp and the stats Worker', () => {
   for (const m of [manifest, firefoxManifest]) {
     const csp = m.content_security_policy?.extension_pages ?? '';
     const directives = Object.fromEntries(
@@ -80,8 +91,13 @@ test('the CSP allows wasm (background blur) but no eval, and connections only to
     assert.deepEqual(directives['script-src'], ["'self'", "'wasm-unsafe-eval'"]);
     assert.ok(!csp.includes("'unsafe-eval'"), 'no eval');
     // MediaPipe's bundle has built-in logging to Google: the browser itself must refuse it.
-    // ClickUp's own hosts only: *.clickup.com, and *.clickup-eu.com, where ClickUp serves the EU
+    // ClickUp's own hosts: *.clickup.com, and *.clickup-eu.com, where ClickUp serves the EU
     // workspaces' GraphQL gateway (Brain's models, search and live answers; wss for the latter two).
+    // Plus exactly one more: our stats Worker for the anonymous usage counts (lib/usage.js), by its
+    // exact host, never a wildcard.
+    const stats = new URL(STATS_URL);
+    assert.equal(stats.protocol, 'https:');
+    assert.match(stats.hostname, /^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/, 'the stats host is one exact workers.dev host');
     assert.deepEqual(directives['connect-src'], [
       "'self'",
       'data:',
@@ -90,6 +106,7 @@ test('the CSP allows wasm (background blur) but no eval, and connections only to
       'wss://*.clickup.com',
       'https://*.clickup-eu.com',
       'wss://*.clickup-eu.com',
+      stats.origin,
     ]);
   }
 });

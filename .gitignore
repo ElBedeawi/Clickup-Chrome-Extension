@@ -9,3 +9,6 @@ Thumbs.db
 
 # Node (asset scripts)
 node_modules/
+
+# Wrangler local state (stats Worker)
+stats/.wrangler/

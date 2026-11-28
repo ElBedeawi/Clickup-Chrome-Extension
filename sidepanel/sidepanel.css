@@ -1124,6 +1124,35 @@ body.clips-mode.dragging::after { content: "Drop a video to save to Clips"; }
 .success-card a { color: inherit; font-weight: 600; }
 .success-card .muted { color: inherit; opacity: 0.8; }
 
+/* ---- "Rate it" card (lib/rate-prompt.js) ---- */
+.rate-card { margin-top: 10px; }
+.rate-card p { margin: 0 0 10px; }
+.rate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.rate-actions a.button {
+  display: inline-block;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rate-actions a.button:hover { background: var(--accent-hover); }
+.rate-actions .link-button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted, inherit);
+  font-weight: 400;
+  padding: 7px 4px;
+  text-decoration: underline;
+}
+.rate-actions .link-button:hover:not(:disabled) { background: transparent; color: var(--text); }
+
 /* ---- Camera bubble control (bubble-stage.js) ---- */
 .bubble-ctl { display: grid; gap: 6px; min-width: 0; }
 .bubble-stage {

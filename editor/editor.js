@@ -5,6 +5,7 @@
 // and the exported image is always full resolution. The current crop is the last crop op.
 import { getAttachment, updateAttachment, deleteAttachment, notifyAttachmentsChanged } from '../lib/attachments-db.js';
 import { normRect } from '../lib/geometry.js';
+import { track, trackFlush } from '../lib/usage.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
@@ -232,6 +233,7 @@ function scheduleRender() {
 // ---------------------------------------------------------------------------
 
 function commit(op) {
+  track(`editor.op.${op.type}`);
   state.ops.push(op);
   state.redo = [];
   render();
@@ -451,6 +453,8 @@ attachBtn.addEventListener('click', async () => {
     const file = await exportImage();
     await updateAttachment(draftId, { file, draft: false, crop: null });
     await notifyAttachmentsChanged();
+    track('editor.attach');
+    await trackFlush(); // the tab closes next
     await closeEditor();
   } catch (err) {
     showMessage(`Could not attach the screenshot: ${err.message}`);
@@ -490,6 +494,7 @@ async function boot() {
     return;
   }
 
+  track('editor.open');
   base = await createImageBitmap(record.file);
   composite.width = base.width;
   composite.height = base.height;

@@ -20,7 +20,7 @@ attaches them to a new or existing ClickUp task via the ClickUp API v2, using th
   only when blur is on (`lib/background-blur.js`), never at startup.
 - **No remote code.** MV3 and the Chrome Web Store forbid loading scripts from other sites. Bundle assets
   locally (e.g. the Cookie font in `fonts/`, OFL-licensed).
-- **Network goes only to ClickUp.** Everything uses the public API at `https://api.clickup.com`, with two
+- **Network goes only to ClickUp, plus the anonymous usage counts.** Everything uses the public API at `https://api.clickup.com`, with two
   user-triggered exceptions that the public API cannot do: the Clips tab's "Save to Clips" (`lib/clickup-clips.js`,
   `sidepanel/clips-host.js`) and the Brain tab's chat with ClickUp Brain (`lib/clickup-brain.js`,
   `sidepanel/brain-chat.js`). Both talk to ClickUp's web-app API through the shared session code
@@ -29,11 +29,17 @@ attaches them to a new or existing ClickUp task via the ClickUp API v2, using th
   uses ClickUp's GraphQL gateway (`lib/clickup-gateway.js`): models over HTTPS, search and the answer as it's written
   over a websocket. Its host comes from ClickUp (`<frontdoor>/v2/sd/team/<ws>/access-token` → `origin`) and is
   `frontdoor-search.clickup-eu.com` for EU workspaces, hence `*.clickup-eu.com` below. Keep that code
-  isolated and failing soft; never route anything else through it. No analytics, tracking or new endpoints. If the data
-  handled changes, update `docs/privacy-policy.html` and the data-usage answers in `store/listing.md`.
+  isolated and failing soft; never route anything else through it. **The one non-ClickUp host** is our stats Worker
+  (`stats/`, one exact `*.workers.dev` host in `STATS_URL`, `lib/usage.js`): anonymous daily feature counts, on by
+  default, off in Settings, Firefox only with the optional `technicalAndInteraction` data permission. A payload is
+  `{v, ext, browser, day, age, counts}` and nothing else: keys only from `lib/usage-events.js` (the Worker imports the
+  same list and rejects others), never an ID, URL, ClickUp data or typed text, and no IP kept. New features get a
+  `track('<key>')` (add the key to `lib/usage-events.js`); anything richer than a count is a privacy-policy change.
+  No other analytics, tracking or new endpoints. If the data handled changes, update `docs/privacy-policy.html`, the
+  data-usage answers in `store/listing.md` and the data declaration in `store/firefox-listing.md`.
   **The browser enforces it:** the manifest CSP is `script-src 'self' 'wasm-unsafe-eval'; object-src 'self';
-  connect-src 'self' data: blob: https://*.clickup.com wss://*.clickup.com https://*.clickup-eu.com wss://*.clickup-eu.com`
-  (a unit test pins it; ClickUp's own domains only). Any new host needs a CSP change, and that is a red flag. MediaPipe's bundle has hard-wired usage logging to `odml.pa.googleapis.com`: besides the CSP,
+  connect-src 'self' data: blob: https://*.clickup.com wss://*.clickup.com https://*.clickup-eu.com wss://*.clickup-eu.com <STATS origin>`
+  (a unit test pins it: ClickUp's own domains plus `new URL(STATS_URL).origin`). Any new host needs a CSP change, and that is a red flag. MediaPipe's bundle has hard-wired usage logging to `odml.pa.googleapis.com`: besides the CSP,
   `installTelemetryGuard()` in `lib/background-blur.js` refuses those fetches before they are made. Keep both.
 - **Permissions are minimal and justified.** Every permission in `manifest.json` must have a justification in
   `store/listing.md`, and every one in the derived Firefox manifest in `store/firefox-listing.md` (unit tests
@@ -41,7 +47,11 @@ attaches them to a new or existing ClickUp task via the ClickUp API v2, using th
 - **One codebase for both browsers.** `manifest.json` is Chrome's and the repo loads unpacked in Chrome as-is;
   `scripts/lib/firefox-manifest.mjs` derives the Firefox manifest at package time. Code uses `chrome.*` everywhere
   (Firefox returns promises for it in MV3); browser differences go through `lib/platform.js` (feature detection,
-  never UA sniffing). The `gecko.id` in the Firefox manifest is frozen by AMO: never change it.
+  never UA sniffing). One labelled exception: `browserFamily()` in `lib/platform.js` reads `navigator.userAgentData`
+  brands to *name* the Chromium browser (chrome/edge/brave/opera/chromium/firefox): in user-facing text
+  (`browserName()` → "Edge’s picker", `edge://extensions`), in the usage counts, and to pick the Edge store's review
+  page (`lib/rate-prompt.js`). Nothing may behave differently because of it. The `gecko.id` in
+  the Firefox manifest is frozen by AMO: never change it.
 - **Check UI changes at narrow side-panel widths** (320px and 260px), not just ~400px. Long text in grid/flex
   items needs `min-width: 0` / `minmax(0, …)` + ellipsis. Leave room for **wider system fonts**: Linux/macOS UI
   fonts are wider than Windows' Segoe UI (CI on Linux caught labels truncating at 360px). The smoke test checks
@@ -80,7 +90,11 @@ lib/            clickup-api.js (API client, 429 retry, XHR uploads for progress)
                 user's ASK_AI chat room, Brain answers in its thread, which is polled; also models, search, files,
                 skills and the live answer), clickup-gateway.js (ClickUp's GraphQL gateway: token, HTTP queries,
                 graphql-transport-ws socket), quill-render.js
-                (ClickUp rich-text ops → DOM nodes, for Brain's answers; never innerHTML)
+                (ClickUp rich-text ops → DOM nodes, for Brain's answers; never innerHTML), usage.js (anonymous
+                feature counts: track(), the daily send, the Settings toggle) + usage-events.js (the allowed keys,
+                shared with stats/), rate-prompt.js (when the "rate it" card shows; store review links)
+stats/          not shipped: the Cloudflare Worker for the usage counts (worker.js: POST /v1/day, GET /admin with
+                Basic auth, a retention cron; D1 schema.sql; wrangler.toml; README.md has the deploy steps)
 vendor/         mediapipe/: the vendored MediaPipe files (see Hard rules), VENDOR.json (sources + sha256), LICENSE
 scripts/lib/    firefox-manifest.mjs (Chrome manifest → Firefox manifest), headless.mjs (Chrome via CDP, Firefox via
                 WebDriver BiDi, same openPage() contract)
@@ -107,6 +121,11 @@ the chunks already on disk are turned into an attachment by `recoverInterruptedR
 | `rec:ping` / `rec:stop` (`target: 'host'`) | sidebar → recording sidebar | Firefox: "is anyone recording?" (answered while counting down, recording or paused) / stop it from another window |
 
 **State**
+- `chrome.storage.local`, outside `prefs` (which Revoke clears): `installedAt` (set by `background.js` on install),
+  `usage` = `{day, counts, queue: [{day, counts}], sendingAt?}` (`lib/usage.js`; finished days wait in `queue`, ≤7 days,
+  sent by the panel at boot), `telemetry` = `{enabled, dev?}` (the Settings toggle; `dev: true` lets an unpacked build
+  send, for testing), `rate` = `{successes, shown: [ms], snoozedUntil, done}` (`lib/rate-prompt.js`, the "rate it" card
+  under the success card: ≥3 successes, ≥5 days, ≤2 showings 60 days apart, never after an answer).
 - `chrome.storage.local`: `clickupToken`; `prefs` = `{ mode, last: {workspace, 'space:<team>', 'folder:<space>', 'list:<space>/<folder>'}, recorder: {source, resolution, mic, camera, bubble: {x, y, size}, countdown, blur}, clips: {autoSave}, webapp: {shards}, brain: {model, modelName, reasoning}, viewer: {speed} }`
   (`mode` is the tab used last, `new|existing|clips|brain`; `camera` is `'none'` or a device id; `bubble.x/y`
   are 0–1 fractions of the area the bubble may occupy, so the corners are exactly 0/1 pairs; `size` is `sm|md|lg`;

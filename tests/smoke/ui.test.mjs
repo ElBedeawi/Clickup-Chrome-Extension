@@ -481,6 +481,61 @@ await withBrowser(async ({ openPage }) => {
   // Regression guard: the toolbar once spilled "Screenshot" out of its button at ~340px, and
   // labels got truncated on Linux, whose UI fonts are wider than Windows' Segoe UI. Verdana is
   // a deliberately wide font, so it stands in for the widest system font on any OS.
+  // The "rate it" card (&rate=1 forces it) under the success card: fits the narrowest panel, links to
+  // the right store, and "Not now" puts it away. Also checks that the usage counts were recorded.
+  for (const browser of ['chrome', 'firefox']) {
+    await test(`side panel: the "rate it" card after a success fits narrow panels (${browser})`, async () => {
+      for (const width of [400, 320, 260]) {
+        await scene(
+          openPage,
+          `/sidepanel/sidepanel.html?demo=new&rate=1${browser === 'firefox' ? '&browser=firefox' : ''}`,
+          async (page) => {
+            const state = JSON.parse(
+              await page.evaluate(`(async () => {
+                const $ = (id) => document.getElementById(id);
+                $('task-title').value = 'Rate card check';
+                $('btn-submit').click();
+                for (let i = 0; i < 100 && $('rate-card').hidden; i++) await new Promise((r) => setTimeout(r, 50));
+                const card = $('rate-card');
+                const vw = document.documentElement.clientWidth;
+                const spill = [card, ...card.querySelectorAll('.rate-actions > *')]
+                  .filter((el) => el.getBoundingClientRect().right > vw + 0.5)
+                  .map((el) => el.id || el.className);
+                const link = $('rate-link');
+                const shown = { success: !$('success').hidden, card: !card.hidden, href: link.href, text: $('rate-text').textContent, spill };
+                $('rate-later').click();
+                await new Promise((r) => setTimeout(r, 1200)); // track() writes after ~1 s
+                const { usage, rate } = await chrome.storage.local.get(['usage', 'rate']);
+                return JSON.stringify({ ...shown, hiddenAfter: card.hidden, counts: usage?.counts ?? null, rate });
+              })()`),
+            );
+            assert.equal(state.success, true, `no success card at ${width}px`);
+            assert.equal(state.card, true, `no rate card at ${width}px`);
+            assert.deepEqual(state.spill, [], `rate card overflows at ${width}px`);
+            if (browser === 'firefox') {
+              assert.match(state.href, /addons\.mozilla\.org\/firefox\/addon\/video-uploader-for-clickup\/reviews/);
+              assert.match(state.text, /Firefox Add-ons/);
+            } else {
+              assert.match(state.href, /chromewebstore\.google\.com\/detail\/oljdlfoinjjdjddnaedcppfhgflkgpoa\/reviews/);
+              assert.match(state.text, /Chrome Web Store/);
+            }
+            assert.equal(state.hiddenAfter, true);
+            assert.ok(state.rate.snoozedUntil > Date.now(), '"Not now" snoozes');
+            if (browser === 'chrome') {
+              for (const key of ['panel.open', 'tab.new', 'task.new', 'rate.shown', 'rate.later']) {
+                assert.ok(state.counts?.[key] >= 1, `${key} not counted: ${JSON.stringify(state.counts)}`);
+              }
+            } else {
+              // Firefox without the technicalAndInteraction data permission counts nothing (lib/usage.js).
+              assert.equal(state.counts, null, 'Firefox without technicalAndInteraction must not count');
+            }
+          },
+          { width },
+        );
+      }
+    });
+  }
+
   // The Firefox mid-recording scene adds the "keep this sidebar open" note and drops a source;
   // the Clips scene has the three-tab row with its third tab selected and the explainer.
   // The paused and countdown strips have the widest labels and both icon buttons.
@@ -698,6 +753,12 @@ await withBrowser(async ({ openPage }) => {
         assert.equal(await page.evaluate(`document.getElementById('saved').hidden`), false);
         assert.equal(await page.evaluate(`document.querySelector('.coffee-box').hidden`), false);
         assert.match(await page.evaluate(`document.querySelector('[data-link="coffee"]').href`), /buymeacoffee\.com/);
+        // Usage counts: on by default, with the exact message shown; the rate link goes to the store.
+        assert.equal(await page.evaluate('document.getElementById("usage-enabled").checked'), true);
+        const preview = await page.evaluate('document.getElementById("usage-preview").textContent');
+        assert.match(preview, /"v": 1/);
+        assert.match(preview, /"browser": "(chrome|edge|chromium)"/);
+        assert.match(await page.evaluate('document.getElementById("rate-store").href'), /chromewebstore\.google\.com/);
       },
       { width: 640, height: 900 },
     ));

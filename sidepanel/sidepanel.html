@@ -33,6 +33,16 @@
       <button id="success-again">Create another</button>
     </section>
 
+    <!-- "Rate it": shown rarely under the success card (lib/rate-prompt.js decides when) -->
+    <section id="rate-card" class="card rate-card" hidden>
+      <p id="rate-text">Finding this useful? A rating helps other ClickUp users find it.</p>
+      <div class="rate-actions">
+        <a id="rate-link" class="button" href="#" target="_blank" rel="noopener">Rate it ★</a>
+        <button type="button" id="rate-later" class="secondary">Not now</button>
+        <button type="button" id="rate-never" class="link-button">Don’t ask again</button>
+      </div>
+    </section>
+
     <!-- Disabled while a submit is in progress -->
     <fieldset id="form-area" class="bare">
       <!-- Shown once a task has been created/found but some uploads failed -->
