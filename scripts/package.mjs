@@ -117,10 +117,10 @@ function writeZip(out, entries) {
 }
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
-// The stats Worker's workers.dev host is a placeholder until it's deployed (stats/README.md).
+// Guard against a placeholder stats host (stats/README.md).
 for (const f of ['manifest.json', 'lib/usage.js']) {
   if (fs.readFileSync(path.join(ROOT, f), 'utf8').toLowerCase().includes('replace-me')) {
-    console.error(`${f} still has the replace-me stats host: deploy stats/ and put its workers.dev host in manifest.json and lib/usage.js.`);
+    console.error(`${f} still has the replace-me stats host: deploy stats/ and put its host in manifest.json and lib/usage.js.`);
     process.exit(1);
   }
 }

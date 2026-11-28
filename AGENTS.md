@@ -30,7 +30,7 @@ attaches them to a new or existing ClickUp task via the ClickUp API v2, using th
   over a websocket. Its host comes from ClickUp (`<frontdoor>/v2/sd/team/<ws>/access-token` → `origin`) and is
   `frontdoor-search.clickup-eu.com` for EU workspaces, hence `*.clickup-eu.com` below. Keep that code
   isolated and failing soft; never route anything else through it. **The one non-ClickUp host** is our stats Worker
-  (`stats/`, one exact `*.workers.dev` host in `STATS_URL`, `lib/usage.js`): anonymous daily feature counts, on by
+  (`stats/`, one exact host, `stats.macawslabs.com`, in `STATS_URL`, `lib/usage.js`): anonymous daily feature counts, on by
   default, off in Settings, Firefox only with the optional `technicalAndInteraction` data permission. A payload is
   `{v, ext, browser, day, age, counts}` and nothing else: keys only from `lib/usage-events.js` (the Worker imports the
   same list and rejects others), never an ID, URL, ClickUp data or typed text, and no IP kept. New features get a

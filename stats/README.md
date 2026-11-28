@@ -4,7 +4,7 @@ A Cloudflare Worker that receives the extension's anonymous daily feature counts
 and shows a summary page. It is not part of the extension package and adds nothing to the repo's
 dependencies: run Wrangler with `npx`.
 
-**Live:** https://clickup-uploader-stats.macawshub.workers.dev (Cloudflare account subdomain `macawshub`, D1 database
+**Live:** https://stats.macawslabs.com (the extension's address since 0.10.1; 0.10.0 sends to https://clickup-uploader-stats.macawshub.workers.dev, so keep `workers_dev = true`. Cloudflare account subdomain `macawshub`, D1 database
 `clickup-uploader-stats`, region WEUR).
 
 ## What it receives
@@ -40,7 +40,7 @@ Then put that host into the extension, in two places. A unit test keeps them in 
 
 ## Reading the numbers
 
-Open https://clickup-uploader-stats.macawshub.workers.dev/admin and sign in. Any user name works; the password
+Open https://stats.macawslabs.com/admin and sign in. Any user name works; the password
 is `ADMIN_PASSWORD`. Add `?days=7`, `?days=30` or `?days=90` to change the period.
 
 - **A user-day** is one browser that used the extension on one day.

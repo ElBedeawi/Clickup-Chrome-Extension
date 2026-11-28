@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- Usage counts go to `stats.macawslabs.com` instead of a `workers.dev` address, which some company and national networks block.
+
 ## [0.10.0] - 2026-11-28
 
 ### Added

@@ -2,7 +2,10 @@
 name = "clickup-uploader-stats"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+# The extension sends to stats.macawslabs.com (0.10.1+). workers.dev stays on for 0.10.0 installs, which send to
+# clickup-uploader-stats.macawshub.workers.dev; some networks can't reach *.workers.dev at all.
 workers_dev = true
+routes = [{ pattern = "stats.macawslabs.com", custom_domain = true }]
 
 [[d1_databases]]
 binding = "DB"

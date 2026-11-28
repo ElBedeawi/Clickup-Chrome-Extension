@@ -97,7 +97,7 @@ test('the CSP allows wasm (background blur) but no eval, and connections only to
     // exact host, never a wildcard.
     const stats = new URL(STATS_URL);
     assert.equal(stats.protocol, 'https:');
-    assert.match(stats.hostname, /^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/, 'the stats host is one exact workers.dev host');
+    assert.equal(stats.hostname, 'stats.macawslabs.com', 'the stats host is one exact host (our Worker), never a wildcard');
     assert.deepEqual(directives['connect-src'], [
       "'self'",
       'data:',

@@ -88,7 +88,7 @@ the Chrome Web Store. The only minified code is Google MediaPipe in vendor/media
 sources and SHA-256 in vendor/mediapipe/VENDOR.json), used only for the optional camera background blur.
 
 Network: ClickUp's own hosts (*.clickup.com, *.clickup-eu.com) for everything the user does, plus our own stats
-Worker (one exact *.workers.dev host) that receives an anonymous daily count of which features were used: no ID,
+Worker (one exact host, stats.macawslabs.com) that receives an anonymous daily count of which features were used: no ID,
 no URLs, no ClickUp data. On by default, off in Settings → "Share anonymous usage counts".
 ```
 

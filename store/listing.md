@@ -108,7 +108,7 @@ A ClickUp companion in the side panel: capture screen recordings and screenshots
 **Remote code:** No, I am not using remote code. (All scripts are packaged; no eval or remotely hosted code. The
 optional camera-bubble background blur runs Google's MediaPipe as packaged WebAssembly, `vendor/mediapipe/`, hence
 `'wasm-unsafe-eval'` in the CSP; its model ships in the package too. The library's built-in usage logging is blocked:
-the extension refuses those requests, and the CSP `connect-src` only allows ClickUp's own domains: `*.clickup.com` and `*.clickup-eu.com`, where ClickUp serves EU workspaces' search service, plus the one exact `workers.dev` host of the developer's stats Worker for the anonymous usage counts, which receives JSON only.)
+the extension refuses those requests, and the CSP `connect-src` only allows ClickUp's own domains: `*.clickup.com` and `*.clickup-eu.com`, where ClickUp serves EU workspaces' search service, plus the one exact host `stats.macawslabs.com` of the developer's stats Worker for the anonymous usage counts, which receives JSON only.)
 
 **Data usage — what user data is collected** (check these):
 - ☑ **Authentication information** — the user's ClickUp API token (stored locally; sent only to api.clickup.com), and, only when they use the Clips tab ("Save to Clips") or the Brain tab, a short-lived ClickUp session token obtained from their existing sign-in (kept in memory; sent only to ClickUp's own hosts). (Questions typed in the Brain tab go to ClickUp Brain in the user's own workspace, like the task details they type; not stored by the extension.)
