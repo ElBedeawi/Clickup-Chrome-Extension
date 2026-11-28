@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-28
+
+### Added
+
+- **Anonymous usage counts**, so development can focus on the features people actually use. Once per day of use the extension sends how many times each feature was used (for example "2 recordings, 1 screenshot, the Brain tab opened"), with the version, the browser (Chrome, Edge, Brave, Opera, another Chromium browser or Firefox) and a days-since-install range. No ID, no pages, no ClickUp data, nothing you type, and no IP addresses kept.
+  - On by default; turn it off in **Settings → Share anonymous usage counts**, which also deletes what wasn't sent yet. **What's sent** shows the exact message.
+  - In Firefox it also needs the optional "technical and interaction data" permission, which you can turn off in about:addons. Firefox before version 140 never sends it.
+- **A "rate it" card**, rarely: under the success card, after a few successful uploads and at least five days of use, at most twice, and never again once you rate or press "Don't ask again". Settings also has a permanent link to rate the extension on the Chrome Web Store or Firefox Add-ons.
+
+### Changed
+
+- The privacy policy, store listings and website now describe the usage counts.
+- In Microsoft Edge, Brave and Opera the panel names the browser you're using (for example "Choose what to share in Edge’s picker", "edge://extensions") instead of saying Chrome.
+
 ## [0.9.0] - 2026-11-01
 
 ### Added
@@ -100,7 +114,8 @@ First public release.
 - Automatic retry when ClickUp rate-limits requests (HTTP 429).
 - Settings page with token test and revoke, and a Buy Me a Coffee link.
 
-[Unreleased]: https://github.com/ElBedeawi/Clickup-Chrome-Extension/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/ElBedeawi/Clickup-Chrome-Extension/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/ElBedeawi/Clickup-Chrome-Extension/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/ElBedeawi/Clickup-Chrome-Extension/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/ElBedeawi/Clickup-Chrome-Extension/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/ElBedeawi/Clickup-Chrome-Extension/compare/v0.6.0...v0.7.0
