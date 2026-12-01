@@ -2,6 +2,21 @@
 // only touch chrome.storage). Call installChrome() in a beforeEach to start clean.
 // `extras` are merged into the stub, e.g. { sidebarAction: {} } to look like Firefox.
 
+// Every browser has Web Locks; Node only from 24. Same contract as far as lib/usage.js needs it: one
+// holder per name at a time, in request order.
+if (!globalThis.navigator.locks) {
+  const tails = new Map();
+  Object.defineProperty(globalThis.navigator, 'locks', {
+    value: {
+      request(name, fn) {
+        const run = (tails.get(name) ?? Promise.resolve()).then(() => fn());
+        tails.set(name, run.catch(() => {}));
+        return run;
+      },
+    },
+  });
+}
+
 export function installChrome(initialLocal = {}, extras = {}) {
   const listeners = [];
   const local = { ...initialLocal };
