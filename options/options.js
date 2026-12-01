@@ -2,7 +2,7 @@ import { getToken, setToken, clearToken } from '../lib/storage.js';
 import { getUser } from '../lib/clickup-api.js';
 import { hydrateLinks } from '../lib/links.js';
 import { isSidebar } from '../lib/platform.js';
-import { track, getTelemetry, setTelemetryEnabled, previewPayload } from '../lib/usage.js';
+import { track, getTelemetry, setTelemetryEnabled, previewPayloads } from '../lib/usage.js';
 import { reviewUrl, storeName } from '../lib/rate-prompt.js';
 
 hydrateLinks();
@@ -81,9 +81,16 @@ document.getElementById('usage-firefox').hidden = !isSidebar();
 async function renderUsage() {
   const { enabled } = await getTelemetry();
   usageEnabled.checked = enabled;
-  usagePreview.textContent = enabled
-    ? `Today so far, sent once the day is over:\n${JSON.stringify(await previewPayload(), null, 2)}`
-    : 'Nothing: sharing is off.';
+  if (!enabled) {
+    usagePreview.textContent = 'Nothing: sharing is off.';
+    return;
+  }
+  const { next, last } = await previewPayloads();
+  const json = (v) => JSON.stringify(v, null, 2);
+  usagePreview.textContent = [
+    next.length ? `Waiting to be sent:\n${next.map(json).join('\n')}` : 'Nothing is waiting to be sent.',
+    last ? `Last sent:\n${json(last)}` : '',
+  ].filter(Boolean).join('\n\n');
 }
 
 usageEnabled.addEventListener('change', async () => {

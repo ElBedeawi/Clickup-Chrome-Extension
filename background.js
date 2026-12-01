@@ -1,5 +1,8 @@
 // Runs as a service worker in Chrome and as an event page in Firefox (manifest derived by
-// scripts/lib/firefox-manifest.mjs). Classic script: no imports, nothing kept in memory.
+// scripts/lib/firefox-manifest.mjs). A module (`"type": "module"`); nothing kept in memory. Every
+// listener is registered synchronously at top level, so the browser can wake this script for it.
+
+import { track, trackFlush, flushUsage } from './lib/usage.js';
 
 // Clicking the toolbar icon opens the side panel (Chrome) / toggles the sidebar (Firefox) instead of a popup.
 if (chrome.sidePanel) {
@@ -18,9 +21,28 @@ if (chrome.sidePanel) {
 }
 
 // Install time, for the install-age bucket of the anonymous usage counts (lib/usage.js) and the
-// "rate it" card's waiting period (lib/rate-prompt.js). Updates keep the original.
-chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === 'install') chrome.storage.local.set({ installedAt: Date.now() }).catch(console.error);
+// "rate it" card's waiting period (lib/rate-prompt.js). Updates keep the original. An install is
+// counted and sent before anything else happens; on an update, send what the old version left.
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason === 'install') {
+    await chrome.storage.local.set({ installedAt: Date.now() }).catch(console.error);
+    track('app.install');
+    await trackFlush();
+  }
+  await flushUsage({ immediate: true });
+});
+chrome.runtime.onStartup.addListener(() => flushUsage({ immediate: true }));
+
+// Something was counted: send it once things have been quiet for a moment (flushUsage keeps its
+// own minimum gap). Sending empties `counts`, so it doesn't trigger this again.
+const USAGE_QUIET_MS = 15_000; // well under the 30 s after which an idle background is stopped
+let usageTimer = 0;
+chrome.storage.onChanged.addListener((changes, area) => {
+  const { oldValue, newValue } = (area === 'local' && changes.usage) || {};
+  if (!newValue || !Object.keys(newValue.counts ?? {}).length) return;
+  if (JSON.stringify(oldValue?.counts) === JSON.stringify(newValue.counts)) return;
+  clearTimeout(usageTimer);
+  usageTimer = setTimeout(flushUsage, USAGE_QUIET_MS);
 });
 
 // ---------------------------------------------------------------------------
@@ -171,6 +193,13 @@ async function handle(msg) {
       }
       await setRecording(msg.recording ?? null);
       if (msg.error) await chrome.storage.session.set({ recordingError: msg.error });
+      return { ok: true };
+    }
+
+    // The panel is closing: its last counts are being written right now, so wait a moment for them.
+    case 'usage:flush': {
+      await new Promise((r) => setTimeout(r, 500));
+      await flushUsage({ immediate: true });
       return { ok: true };
     }
 

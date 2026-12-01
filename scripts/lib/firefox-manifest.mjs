@@ -15,7 +15,7 @@ export const GECKO = {
   strict_min_version: '128.0',
   // Same answers as the Chrome Web Store listing: the API token and the user's own captures leave
   // the device, to ClickUp only. Required for new AMO submissions since November 2025.
-  // technicalAndInteraction: the anonymous daily feature counts (lib/usage.js). It can only be
+  // technicalAndInteraction: the anonymous install and feature counts (lib/usage.js). It can only be
   // optional; Firefox 140+ offers it in the install prompt and about:addons, and lib/usage.js
   // neither counts nor sends without it (nor on Firefox < 140, which has no such choice).
   data_collection_permissions: {
@@ -36,7 +36,7 @@ export function toFirefoxManifest(manifest) {
     ...rest,
     browser_specific_settings: { gecko: GECKO },
     permissions: permissions.filter((p) => !CHROME_ONLY_PERMISSIONS.has(p)),
-    background: { scripts: [background.service_worker] },
+    background: { scripts: [background.service_worker], type: background.type },
     sidebar_action: {
       default_panel: side_panel.default_path,
       default_title: manifest.action.default_title,

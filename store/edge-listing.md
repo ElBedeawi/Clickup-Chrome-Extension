@@ -10,6 +10,22 @@ Chrome extensions as they are, including `sidePanel` and `offscreen`.
 company-managed machines that block the Chrome Web Store, and it makes the extension show up in Edge's own store
 search.
 
+**IDs:** Product ID `03e73b00-774c-45c9-9dfc-eb7e44b243f5`, Store ID `0RDCKD4DRDQK`, CRX ID
+`dlgpppfibeokeppbbnhpkfeicgkffnfb`. First submitted with 0.10.1 on 2026-11-28.
+
+**0.10.2 is on hold for Edge** until 0.10.1 is approved; uploading it now would restart the review.
+
+**Partner Center's firewall rejects some text.** The save then fails with "Something went wrong", and the browser's
+network log shows a 403 "Access Denied" page from Akamai on the save request. What we know from 0.10.1:
+- The full scripting justification was refused, though each of its sentences saved alone. Rewording "Nothing else is
+  read from that page." to "Nothing else on that page is read." let everything save. Our guess: "Select … from" in
+  one field looks like SQL.
+- `<all_urls>` was changed to `all_urls` as a precaution. It wasn't tested on its own, and changing it alone didn't
+  help. The same goes for `>` in the certification notes.
+
+The "Sign in required / session expired" dialog seen before that is a separate problem, not explained: the page shows
+it only for a 401, never for this 403. If it comes back, check the status of the failing request first.
+
 ---
 
 ## 0. Account (one time)
@@ -46,7 +62,9 @@ Upload `dist/video-and-screenshot-uploader-for-clickup-<version>.zip`. The name,
 
 - **Single purpose:** paste the "Single purpose" text from `store/listing.md` → Privacy practices tab.
 - **Permission justifications:** one per permission. Paste the table from `store/listing.md` → Privacy practices tab:
-  `sidePanel`, `storage`, `offscreen`, `scripting`, `<all_urls>`, `https://api.clickup.com/*`.
+  `sidePanel`, `storage`, `offscreen`, `scripting`, and one "Host permission" box for both hosts (`<all_urls>` and
+  `https://api.clickup.com/*`). In that box, write the first host as `all_urls (all sites):`, without angle brackets. End the scripting text with "Nothing else on that page is
+  read." (see the firewall note at the top).
 - **Remote code:** No. Use the same answer as the Chrome sheet, including the MediaPipe WebAssembly note.
 - **Data usage:** the same boxes as the Chrome sheet. That's authentication information, website content and user
   activity (the anonymous usage counts), with the same wording.
@@ -78,7 +96,7 @@ No credentials needed: use your own free ClickUp account.
 1. Sign up free at https://clickup.com, then open https://app.clickup.com/settings/apps and click Generate to get a personal API token.
 2. Click the toolbar icon to open the side panel, click the gear (Settings), paste the token, Save.
 3. Pick Workspace, Space and List, then enter a title.
-4. Screenshot > Visible tab: draw or blur, then Attach.
+4. Screenshot → Visible tab: draw or blur, then Attach.
 5. Record clip: pick a screen, window or tab, wait for the 3-second countdown, try Pause/Resume, then press Stop.
 6. Click "Create task & upload".
 Optional: the Clips and Brain² tabs need you signed in to app.clickup.com in this browser; they use ClickUp's own web-app API.
@@ -88,7 +106,7 @@ the Chrome Web Store. The only minified code is Google MediaPipe in vendor/media
 sources and SHA-256 in vendor/mediapipe/VENDOR.json), used only for the optional camera background blur.
 
 Network: ClickUp's own hosts (*.clickup.com, *.clickup-eu.com) for everything the user does, plus our own stats
-Worker (one exact host, stats.macawslabs.com) that receives an anonymous daily count of which features were used: no ID,
+Worker (one exact host, stats.macawslabs.com) that receives an anonymous count of installs and of which features were used: no ID,
 no URLs, no ClickUp data. On by default, off in Settings → "Share anonymous usage counts".
 ```
 
@@ -96,7 +114,8 @@ Certification can take up to 7 business days.
 
 ## After it's live
 
-- **Review link.** Copy the listing URL from Partner Center → the extension's Overview page. Put the reviews page
+- **Review link.** Copy the listing URL from Partner Center → the extension's Overview page (it should be
+  https://microsoftedge.microsoft.com/addons/detail/dlgpppfibeokeppbbnhpkfeicgkffnfb). Put the reviews page
   into `REVIEW_URLS.edge` in `lib/rate-prompt.js`. Edge users' "rate it" card then sends them there; until it's
   set, they go to the Chrome Web Store.
 - **Links.** Add the Edge Add-ons link to `README.md` and `docs/index.html`, next to the Chrome and Firefox ones,

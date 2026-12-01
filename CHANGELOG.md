@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-01
+
+### Changed
+
+- **Anonymous usage counts are sent sooner**: one message when the extension is installed, then while you use it (at most every two minutes), when the panel opens or closes and at browser startup, instead of only when the panel is opened on a later day. People who try it once now count. Still no ID, no pages, no ClickUp data and nothing you type; still off in **Settings → Share anonymous usage counts**. **What's sent** now shows the messages waiting and the last one sent.
+- Counts that couldn't be sent are kept for 30 days instead of 7.
+
 ## [0.10.1] - 2026-11-28
 
 ### Changed

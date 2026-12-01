@@ -1,8 +1,9 @@
 // The stats Worker (stats/worker.js) takes exactly what lib/usage.js sends, and nothing else.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { validate, renderSummary } from '../../stats/worker.js';
-import { buildPayload, dayOf, EVENTS, BROWSERS } from '../../lib/usage.js';
+import fs from 'node:fs';
+import worker, { validate, renderSummary, summary } from '../../stats/worker.js';
+import { buildPayload, dayOf, EVENTS, BROWSERS, MAX_QUEUE_DAYS } from '../../lib/usage.js';
 
 const good = () => buildPayload({ day: dayOf(Date.now()), counts: { 'panel.open': 2, 'rec.start': 1 } }, { ext: '0.10.0', browser: 'chrome', age: '1-7' });
 
@@ -24,7 +25,44 @@ function fakeDb() {
 test('accepts what the extension sends', () => {
   const res = validate(good());
   assert.equal(res.ok, true);
-  assert.deepEqual(JSON.parse(res.row.counts), { 'panel.open': 2, 'rec.start': 1 });
+  assert.deepEqual(JSON.parse(res.row.counts), { 'panel.open': 2, 'rec.start': 1, 'day.active': 1 });
+});
+
+test('accepts everything the extension may still have queued', () => {
+  for (const n of [0, 1, MAX_QUEUE_DAYS, MAX_QUEUE_DAYS + 1]) assert.ok(validate({ ...good(), day: dayOf(Date.now() - n * 86_400_000) }).ok, `${n} days old`);
+  assert.equal(validate({ ...good(), day: dayOf(Date.now() - 40 * 86_400_000) }).ok, false);
+});
+
+// The real SQL on a real SQLite (Node 22.13+): one person's day in several messages counts once.
+test('the summary counts a user-day once however many messages it took', async (t) => {
+  const { DatabaseSync } = await import('node:sqlite').catch(() => ({}));
+  if (!DatabaseSync) return t.skip('node:sqlite not available');
+  const db = new DatabaseSync(':memory:');
+  db.exec(fs.readFileSync(new URL('../../stats/schema.sql', import.meta.url), 'utf8'));
+  const DB = { prepare: (sql) => ({ bind: (...a) => ({ run: async () => db.prepare(sql).run(...a), all: async () => ({ results: db.prepare(sql).all(...a) }) }) }) };
+  const env = { DB, ADMIN_PASSWORD: 'x' };
+  const day = dayOf(Date.now());
+  const send = async (counts, part, over = {}) => {
+    const body = { ...buildPayload({ day, counts, part }, { ext: '0.10.2', browser: 'chrome', age: '0' }), ...over };
+    assert.equal((await worker.fetch(new Request('https://x/v1/day', { method: 'POST', body: JSON.stringify(body) }), env)).status, 204);
+  };
+  await send({ 'app.install': 1 }, 'more'); // A installs…
+  await send({ 'panel.open': 1 }); // …and uses it, in three messages
+  await send({ 'rec.start': 1 }, 'more');
+  await send({ 'panel.open': 2 }, 'again');
+  await send({ 'app.install': 1 }, 'more', { browser: 'edge' }); // B only installs
+  await send({}, undefined, { ext: '0.10.1', counts: { 'panel.open': 5 } }); // C is still on 0.10.1
+  const s = await summary(env, 7);
+  assert.deepEqual(s.browsers.map((b) => ({ ...b })), [{ browser: 'chrome', n: 2 }]);
+  const feature = (k) => s.features.find((f) => f.key === k);
+  assert.deepEqual([feature('panel.open').n, feature('panel.open').events], [2, 8]);
+  assert.deepEqual([feature('rec.start').n, feature('rec.start').events], [1, 1]);
+  assert.equal(s.features.length, 2, 'no install or marker rows among the features');
+  assert.deepEqual(s.installs, [{ day, n: 2, byBrowser: { chrome: 1, edge: 1 } }]);
+  assert.equal(s.perDay[0].n, 2);
+  const html = renderSummary(s);
+  assert.match(html, /<b>2<\/b> active user-days · <b>2<\/b> installs/);
+  assert.ok(!html.includes('day.again'));
 });
 
 test('rejects anything else', () => {
@@ -88,7 +126,7 @@ test('the summary splits by browser, lists unused features and escapes values', 
     ages: [],
   });
   assert.ok(html.includes('&lt;b&gt;'));
-  assert.ok(html.includes(EVENTS.find((e) => e !== 'panel.open')));
+  assert.ok(html.includes(EVENTS.find((e) => e.startsWith('rec.'))));
   assert.match(html, /<th>edge<\/th>/);
   assert.match(html, /1 <span class="muted">\(100\.0%\)<\/span>/); // edge: 1 of its 1 active user-day
   assert.ok(!/<th>firefox<\/th>/.test(html), 'only browsers seen in the period get a column');

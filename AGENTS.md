@@ -30,10 +30,11 @@ attaches them to a new or existing ClickUp task via the ClickUp API v2, using th
   over a websocket. Its host comes from ClickUp (`<frontdoor>/v2/sd/team/<ws>/access-token` → `origin`) and is
   `frontdoor-search.clickup-eu.com` for EU workspaces, hence `*.clickup-eu.com` below. Keep that code
   isolated and failing soft; never route anything else through it. **The one non-ClickUp host** is our stats Worker
-  (`stats/`, one exact host, `stats.macawslabs.com`, in `STATS_URL`, `lib/usage.js`): anonymous daily feature counts, on by
+  (`stats/`, one exact host, `stats.macawslabs.com`, in `STATS_URL`, `lib/usage.js`): anonymous install and feature counts, on by
   default, off in Settings, Firefox only with the optional `technicalAndInteraction` data permission. A payload is
   `{v, ext, browser, day, age, counts}` and nothing else: keys only from `lib/usage-events.js` (the Worker imports the
-  same list and rejects others), never an ID, URL, ClickUp data or typed text, and no IP kept. New features get a
+  same list and rejects others, so **deploy the Worker before releasing a new key**: the extension drops what it
+  answers 400 to), never an ID, URL, ClickUp data or typed text, and no IP kept. New features get a
   `track('<key>')` (add the key to `lib/usage-events.js`); anything richer than a count is a privacy-policy change.
   No other analytics, tracking or new endpoints. If the data handled changes, update `docs/privacy-policy.html`, the
   data-usage answers in `store/listing.md` and the data declaration in `store/firefox-listing.md`.
@@ -66,7 +67,7 @@ sidepanel/  UI. sidepanel.js (form, uploads, wiring, recorder host selection), r
             chat log),
             webapp-session.js (web-app token minted in an app.clickup.com tab, cached per workspace in memory;
             used by clips-host.js and brain-chat.js)
-background.js   classic script (Chrome: service worker; Firefox: event page). Opens the panel / toggles the
+background.js   module script (Chrome: service worker; Firefox: event page). Opens the panel / toggles the
                 sidebar on icon click; stores the recording state its host reports and sets the badge ('…' countdown,
                 REC, II paused); on Chrome drives the offscreen recorder
 offscreen/      Chrome only: hidden document hosting the capture session (survives the panel closing)
@@ -91,7 +92,7 @@ lib/            clickup-api.js (API client, 429 retry, XHR uploads for progress)
                 skills and the live answer), clickup-gateway.js (ClickUp's GraphQL gateway: token, HTTP queries,
                 graphql-transport-ws socket), quill-render.js
                 (ClickUp rich-text ops → DOM nodes, for Brain's answers; never innerHTML), usage.js (anonymous
-                feature counts: track(), the daily send, the Settings toggle) + usage-events.js (the allowed keys,
+                install and feature counts: track(), flushUsage(), the Settings toggle) + usage-events.js (the allowed keys,
                 shared with stats/), rate-prompt.js (when the "rate it" card shows; store review links)
 stats/          not shipped: the Cloudflare Worker for the usage counts (worker.js: POST /v1/day, GET /admin with
                 Basic auth, a retention cron; D1 schema.sql; wrangler.toml; README.md has the deploy steps)
@@ -118,12 +119,15 @@ the chunks already on disk are turned into an attachment by `recoverInterruptedR
 | `rec:finished` `{error?}` | offscreen → background | Chrome: user ended sharing from the browser's own bar (or ended the countdown) |
 | `shot:screen` | panel → background → offscreen | Chrome: "Entire screen" screenshot → returns `draftId` |
 | `rec:state` `{recording, error?, update?}` | sidebar → background (Firefox); offscreen → background (Chrome, `update` only) | the recorder's host reports a full snapshot: Firefox sets it on start and clears it on stop; both send `update: true` when the countdown runs out and on pause/resume/mute, applied only if the stored `recording.id` matches. Background stores it and sets the badge |
+| `usage:flush` | panel → background | the panel is closing: send the remaining usage counts (`lib/usage.js`) |
 | `rec:ping` / `rec:stop` (`target: 'host'`) | sidebar → recording sidebar | Firefox: "is anyone recording?" (answered while counting down, recording or paused) / stop it from another window |
 
 **State**
 - `chrome.storage.local`, outside `prefs` (which Revoke clears): `installedAt` (set by `background.js` on install),
-  `usage` = `{day, counts, queue: [{day, counts}], sendingAt?}` (`lib/usage.js`; finished days wait in `queue`, ≤7 days,
-  sent by the panel at boot), `telemetry` = `{enabled, dev?}` (the Settings toggle; `dev: true` lets an unpacked build
+  `usage` = `{day, counts, seen?, queue: [{day, counts, part?}], sentAt?, sendingAt?, last?}` (`lib/usage.js`; every
+  read-modify-write under the `usage` Web Lock; `queue` = messages to send, ≤30 days; `seen` = features already reported
+  today, so `part` can mark firsts and repeats and nobody is counted twice without an ID; sent by `background.js` on
+  install, startup and after use, and by the panel), `telemetry` = `{enabled, dev?}` (the Settings toggle; `dev: true` lets an unpacked build
   send, for testing), `rate` = `{successes, shown: [ms], snoozedUntil, done}` (`lib/rate-prompt.js`, the "rate it" card
   under the success card: ≥3 successes, ≥5 days, ≤2 showings 60 days apart, never after an answer).
 - `chrome.storage.local`: `clickupToken`; `prefs` = `{ mode, last: {workspace, 'space:<team>', 'folder:<space>', 'list:<space>/<folder>'}, recorder: {source, resolution, mic, camera, bubble: {x, y, size}, countdown, blur}, clips: {autoSave}, webapp: {shards}, brain: {model, modelName, reasoning}, viewer: {speed} }`

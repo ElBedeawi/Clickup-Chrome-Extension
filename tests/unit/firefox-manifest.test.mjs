@@ -18,7 +18,7 @@ test('drops every Chrome-only key and permission', () => {
 });
 
 test('declares the Firefox equivalents', () => {
-  assert.deepEqual(firefox.background, { scripts: [chrome.background.service_worker] });
+  assert.deepEqual(firefox.background, { scripts: [chrome.background.service_worker], type: 'module' });
   assert.equal(firefox.sidebar_action.default_panel, chrome.side_panel.default_path);
   assert.equal(firefox.sidebar_action.default_title, chrome.action.default_title);
   assert.equal(firefox.sidebar_action.open_at_install, false);

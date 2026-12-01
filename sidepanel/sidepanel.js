@@ -15,7 +15,7 @@ import { createRichEditor } from './rich-editor.js';
 import { createBrainChat } from './brain-chat.js';
 import { icon, hydrateIcons } from '../lib/icons.js';
 import { hydrateLinks } from '../lib/links.js';
-import { track, flushUsage, durationKey, getInstalledAt } from '../lib/usage.js';
+import { track, flushUsage, MIN_GAP_MS, durationKey, getInstalledAt } from '../lib/usage.js';
 import { shouldAsk, noteSuccess, readRate, recordChoice, reviewUrl, storeName } from '../lib/rate-prompt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1551,7 +1551,11 @@ $('no-token-options').addEventListener('click', () => chrome.runtime.openOptions
 
 onTokenChanged(applyToken);
 track('panel.open');
-flushUsage(); // yesterday's counts, if any; never waits or fails the panel
+flushUsage(); // what's waiting from before, if anything; never waits or fails the panel
+setInterval(() => flushUsage(), MIN_GAP_MS); // and what this session counts, while the panel stays open
+addEventListener('pagehide', () => {
+  chrome.runtime.sendMessage({ target: 'background', type: 'usage:flush' }).catch(() => {}); // the rest, from the background
+});
 // Pick up a recording that's still running, or ones finished while the panel was closed.
 applyRecordingState((await chrome.storage.session.get('recording')).recording);
 // Reopen on the destination tab used last, with its Clips settings.

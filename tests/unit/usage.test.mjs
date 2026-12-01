@@ -1,4 +1,4 @@
-// Anonymous usage counts (lib/usage.js): only known keys, one payload per finished day, and
+// Anonymous usage counts (lib/usage.js): only known keys, no feature reported as a first use twice a day, and
 // nothing counted or sent when it's turned off, on a dev install, or on Firefox without consent.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +17,9 @@ import {
   flushUsage,
   getTelemetry,
   setTelemetryEnabled,
-  previewPayload,
+  previewPayloads,
+  seal,
+  MIN_GAP_MS,
   MAX_QUEUE_DAYS,
   browserFamily,
   BROWSERS,
@@ -99,25 +101,37 @@ test('addCounts ignores unknown keys and rolls a finished day into the queue', (
 });
 
 test('rollover drops days older than the queue limit and empty days', () => {
-  const u = rollover(
-    {
-      day: '2026-11-20',
-      counts: {},
-      queue: [
-        { day: '2026-11-01', counts: { 'panel.open': 1 } },
-        { day: '2026-11-15', counts: { 'panel.open': 1 } },
-        { day: '2026-11-16', counts: {} },
-      ],
-    },
-    '2026-11-20',
-  );
-  assert.deepEqual(u.queue.map((q) => q.day), ['2026-11-15']);
-  assert.equal(MAX_QUEUE_DAYS, 7);
+  const entry = (day, counts = { 'panel.open': 1 }) => ({ day, counts });
+  const u = rollover({ day: '2026-11-30', counts: {}, queue: [entry('2026-10-30'), entry('2026-10-31'), entry('2026-11-16', {})] }, '2026-11-30');
+  assert.deepEqual(u.queue.map((q) => q.day), ['2026-10-31']);
+  assert.equal(MAX_QUEUE_DAYS, 30);
+});
+
+test('seal reports a feature as a first use once a day; repeats and the install are kept apart', () => {
+  let u = seal({ day: '2026-12-01', counts: { 'app.install': 1 }, queue: [] });
+  assert.deepEqual(u.queue, [{ day: '2026-12-01', counts: { 'app.install': 1 }, part: 'more' }], 'an install is not use');
+  u = seal({ ...u, queue: [], counts: { 'panel.open': 1 } });
+  assert.deepEqual(u.queue, [{ day: '2026-12-01', counts: { 'panel.open': 1 } }]);
+  u = seal({ ...u, queue: [], counts: { 'panel.open': 2, 'rec.start': 1 } });
+  assert.deepEqual(u.queue, [
+    { day: '2026-12-01', counts: { 'rec.start': 1 }, part: 'more' },
+    { day: '2026-12-01', counts: { 'panel.open': 2 }, part: 'again' },
+  ]);
+  // Not sent yet: the next ones are merged, so a blocked network keeps at most three messages a day.
+  u = seal({ ...u, counts: { 'panel.open': 1, 'shot.area': 1 } });
+  assert.deepEqual(u.queue.map((q) => q.counts), [{ 'rec.start': 1, 'shot.area': 1 }, { 'panel.open': 3 }]);
+  // A new day starts over.
+  u = addCounts(u, { 'panel.open': 1 }, '2026-12-02');
+  assert.equal(seal({ ...u, queue: [] }).queue[0].part, undefined);
 });
 
 test('buildPayload has exactly the documented fields and nothing identifying', () => {
-  const p = buildPayload({ day: '2026-11-01', counts: { 'rec.start': 1, bogus: 1 } }, { ext: '1.0.0', browser: 'chrome', age: '0' });
-  assert.deepEqual(p, { v: 1, ext: '1.0.0', browser: 'chrome', day: '2026-11-01', age: '0', counts: { 'rec.start': 1 } });
+  const info = { ext: '1.0.0', browser: 'chrome', age: '0' };
+  const p = (counts, part) => buildPayload({ day: '2026-11-01', counts, part }, info);
+  assert.deepEqual(p({ 'rec.start': 1, bogus: 1 }), { v: 1, ...info, day: '2026-11-01', counts: { 'rec.start': 1, 'day.active': 1 } });
+  assert.deepEqual(p({ 'rec.start': 1 }, 'more').counts, { 'rec.start': 1 });
+  assert.deepEqual(p({ 'rec.start': 1 }, 'again').counts, { 'rec.start': 1, 'day.again': 1 });
+  assert.deepEqual(p({ 'app.install': 1 }, 'more').counts, { 'app.install': 1 });
 });
 
 test('track counts into storage under its own key, not prefs', async () => {
@@ -138,13 +152,13 @@ test('telemetry is on by default; turning it off stops counting and deletes the 
   track('panel.open');
   await trackFlush();
   assert.ok(!('usage' in store.local));
-  assert.equal((await previewPayload()).counts && Object.keys((await previewPayload()).counts).length, 0);
+  assert.deepEqual(await previewPayloads(), { next: [], last: null });
 });
 
-test('flushUsage sends each finished day once and keeps today', async () => {
-  store.local.installedAt = Date.now() - 10 * DAY;
+test('flushUsage sends earlier days and today, each once, with the install age of that day', async () => {
+  store.local.installedAt = Date.now() - 8 * DAY;
   store.local.usage = {
-    day: daysAgo(2),
+    day: daysAgo(1),
     counts: { 'rec.start': 1 },
     queue: [{ day: daysAgo(3), counts: { 'shot.area': 2 } }],
   };
@@ -152,18 +166,73 @@ test('flushUsage sends each finished day once and keeps today', async () => {
   await trackFlush();
   const { calls, fetchImpl } = recorder();
   await flushUsage({ fetchImpl });
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls.map((c) => c.body.day), [daysAgo(3), daysAgo(2)]);
+  assert.deepEqual(calls.map((c) => c.body.day), [daysAgo(3), daysAgo(1), today]);
   // Node's navigator has no brand list: the historical 'chrome'.
-  assert.deepEqual(calls[0].body, { v: 1, ext: '1.2.3', browser: 'chrome', day: daysAgo(3), age: '8-30', counts: { 'shot.area': 2 } });
+  assert.deepEqual(calls[0].body, { v: 1, ext: '1.2.3', browser: 'chrome', day: daysAgo(3), age: '1-7', counts: { 'shot.area': 2, 'day.active': 1 } });
+  assert.equal(calls[2].body.age, '8-30');
   assert.equal(calls[0].init.credentials, 'omit');
   assert.deepEqual(store.local.usage.queue, []);
-  assert.deepEqual(store.local.usage.counts, { 'panel.open': 1 });
+  assert.deepEqual(store.local.usage.counts, {});
+  assert.ok(!('sendingAt' in store.local.usage), 'the lock is released');
+  assert.deepEqual(store.local.usage.last, calls[2].body, 'Settings can show the last message');
+  await flushUsage({ fetchImpl, immediate: true });
+  assert.equal(calls.length, 3, 'nothing left');
+});
 
-  // Nothing left to send. (The lock from the first send has to be cleared for this check.)
-  delete store.local.usage.sendingAt;
+test("today's counts wait for the minimum gap, unless immediate", async () => {
+  const { calls, fetchImpl } = recorder();
+  track('panel.open');
+  await trackFlush();
   await flushUsage({ fetchImpl });
-  assert.equal(calls.length, 2);
+  track('panel.open', 'rec.start');
+  await trackFlush();
+  await flushUsage({ fetchImpl });
+  assert.equal(calls.length, 1, 'too soon');
+  store.local.usage.sentAt -= MIN_GAP_MS;
+  await flushUsage({ fetchImpl });
+  assert.deepEqual(calls.map((c) => c.body.counts), [
+    { 'panel.open': 1, 'day.active': 1 },
+    { 'rec.start': 1 },
+    { 'panel.open': 1, 'day.again': 1 },
+  ]);
+  track('shot.area');
+  await trackFlush();
+  await flushUsage({ fetchImpl, immediate: true });
+  assert.equal(calls.length, 4);
+});
+
+test('an install does not hold back the first minutes of use', async () => {
+  const { calls, fetchImpl } = recorder();
+  track('app.install');
+  await trackFlush();
+  await flushUsage({ fetchImpl, immediate: true });
+  track('panel.open');
+  await trackFlush();
+  await flushUsage({ fetchImpl });
+  assert.deepEqual(calls.map((c) => c.body.counts), [{ 'app.install': 1 }, { 'panel.open': 1, 'day.active': 1 }]);
+});
+
+test('something counted while sending is kept, and turning it off while sending leaves nothing', async () => {
+  track('panel.open');
+  await trackFlush();
+  await flushUsage({
+    fetchImpl: async () => {
+      track('rec.start');
+      await trackFlush();
+      assert.ok(store.local.usage.sendingAt, 'counting must not release the lock');
+      return new Response(null, { status: 204 });
+    },
+  });
+  assert.deepEqual(store.local.usage.counts, { 'rec.start': 1 });
+
+  await flushUsage({
+    immediate: true,
+    fetchImpl: async () => {
+      await setTelemetryEnabled(false);
+      return new Response(null, { status: 204 });
+    },
+  });
+  assert.ok(!('usage' in store.local));
 });
 
 test('a failed send keeps the day for next time; a 400 drops it', async () => {
@@ -177,6 +246,14 @@ test('a failed send keeps the day for next time; a 400 drops it', async () => {
   const bad = recorder(400);
   await flushUsage({ fetchImpl: bad.fetchImpl });
   assert.equal(store.local.usage.queue.length, 0);
+});
+
+test('a panel and the background sending at the same moment send it once', async () => {
+  track('panel.open');
+  await trackFlush();
+  const { calls, fetchImpl } = recorder();
+  await Promise.all([flushUsage({ fetchImpl }), flushUsage({ fetchImpl, immediate: true })]);
+  assert.equal(calls.length, 1);
 });
 
 test('a network error never throws', async () => {
@@ -233,4 +310,10 @@ test('Firefox: nothing is counted or sent without the technicalAndInteraction pe
   const { calls, fetchImpl } = recorder();
   await flushUsage({ fetchImpl });
   assert.equal(calls[0].body.browser, 'firefox');
+});
+
+test('the part markers are never counted', async () => {
+  track('day.active', 'day.again');
+  await trackFlush();
+  assert.ok(!('usage' in store.local));
 });

@@ -755,7 +755,19 @@ await withBrowser(async ({ openPage }) => {
         assert.match(await page.evaluate(`document.querySelector('[data-link="coffee"]').href`), /buymeacoffee\.com/);
         // Usage counts: on by default, with the exact message shown; the rate link goes to the store.
         assert.equal(await page.evaluate('document.getElementById("usage-enabled").checked'), true);
-        const preview = await page.evaluate('document.getElementById("usage-preview").textContent');
+        const previewText = 'document.getElementById("usage-preview").textContent';
+        assert.match(await page.evaluate(previewText), /Nothing is waiting to be sent/);
+        // Once something was counted, the exact message is shown (re-rendered when the box changes).
+        await page.evaluate(`(async () => {
+          const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+          const day = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+          await chrome.storage.local.set({ usage: { day, counts: { 'panel.open': 2 }, queue: [] } });
+          document.getElementById('usage-enabled').dispatchEvent(new Event('change'));
+          await new Promise((r) => setTimeout(r, 300));
+        })()`);
+        const preview = await page.evaluate(previewText);
+        assert.match(preview, /Waiting to be sent/);
+        assert.match(preview, /"panel.open": 2/);
         assert.match(preview, /"v": 1/);
         assert.match(preview, /"browser": "(chrome|edge|chromium)"/);
         assert.match(await page.evaluate('document.getElementById("rate-store").href'), /chromewebstore\.google\.com/);

@@ -1,7 +1,7 @@
 // Cloudflare Worker that receives the extension's anonymous daily usage counts (lib/usage.js) and
 // shows a summary. Not part of the extension package. Deploy: see stats/README.md.
 //
-//   POST /v1/day   one payload per browser per active day: { v, ext, browser, day, age, counts }
+//   POST /v1/day   some of one browser's counts for one day: { v, ext, browser, day, age, counts }
 //   GET  /admin    summary for the last ?days=7|30|90 (HTTP Basic auth, ADMIN_PASSWORD secret)
 //   cron           deletes rows older than RETENTION_DAYS
 //
@@ -14,6 +14,15 @@ const BROWSERS = new Set(BROWSER_LIST);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_BODY = 8 * 1024;
 export const RETENTION_DAYS = 400;
+export const MAX_DAYS_LATE = 32; // the extension keeps unsent days for 30
+
+// A day may arrive in several messages that nothing links (lib/usage.js marks them):
+//   active user-day: the message with 'day.active'. 0.10.0 and 0.10.1 sent one message per day, unmarked.
+//   first use of a feature that day: any message without 'day.again'.
+const has = (key) => `json_extract(days.counts, '$."${key}"') IS NOT NULL`;
+export const ACTIVE = `(${has('day.active')} OR days.ext IN ('0.10.0', '0.10.1'))`;
+export const INSTALL = has('app.install');
+export const AGAIN = has('day.again');
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -26,7 +35,7 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /**
  * Checks a payload. Returns { ok: true, row } with the cleaned values, or { ok: false, error }.
- * The day is the sender's local day, so allow a little slack around "the last 8 days" in UTC.
+ * The day is the sender's local day, so allow a little slack around UTC.
  */
 export function validate(body, now = Date.now()) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'not an object' };
@@ -35,7 +44,7 @@ export function validate(body, now = Date.now()) {
   if (typeof ext !== 'string' || !/^\d{1,3}\.\d{1,3}\.\d{1,3}(\.\d{1,5})?$/.test(ext)) return { ok: false, error: 'ext' };
   if (!BROWSERS.has(browser)) return { ok: false, error: 'browser' };
   if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return { ok: false, error: 'day' };
-  if (day < isoDay(now - 9 * DAY_MS) || day > isoDay(now + DAY_MS)) return { ok: false, error: 'day out of range' };
+  if (day < isoDay(now - MAX_DAYS_LATE * DAY_MS) || day > isoDay(now + DAY_MS)) return { ok: false, error: 'day out of range' };
   if (!AGE_BUCKETS.includes(age)) return { ok: false, error: 'age' };
   if (!counts || typeof counts !== 'object' || Array.isArray(counts)) return { ok: false, error: 'counts' };
   const entries = Object.entries(counts);
@@ -108,16 +117,18 @@ function pivot(rows, by, extra = []) {
   return [...out.values()];
 }
 
-async function summary(env, days) {
+export async function summary(env, days) {
   const since = isoDay(Date.now() - days * DAY_MS);
   const all = (sql) => env.DB.prepare(sql).bind(since).all().then((r) => r.results ?? []);
-  const [browsers, perDay, features, versions, ages] = await Promise.all([
-    all(`SELECT browser, COUNT(*) AS n FROM days WHERE day >= ? GROUP BY browser ORDER BY n DESC`),
-    all(`SELECT day, browser, COUNT(*) AS n FROM days WHERE day >= ? GROUP BY day, browser ORDER BY day DESC`),
-    all(`SELECT j.key AS key, days.browser AS browser, COUNT(*) AS n, SUM(j.value) AS events
-         FROM days, json_each(days.counts) AS j WHERE days.day >= ? GROUP BY j.key, days.browser`),
-    all(`SELECT ext, COUNT(*) AS n FROM days WHERE day >= ? GROUP BY ext ORDER BY n DESC`),
-    all(`SELECT age, COUNT(*) AS n FROM days WHERE day >= ? GROUP BY age ORDER BY n DESC`),
+  const [browsers, perDay, features, versions, ages, installs] = await Promise.all([
+    all(`SELECT browser, COUNT(*) AS n FROM days WHERE day >= ? AND ${ACTIVE} GROUP BY browser ORDER BY n DESC`),
+    all(`SELECT day, browser, COUNT(*) AS n FROM days WHERE day >= ? AND ${ACTIVE} GROUP BY day, browser ORDER BY day DESC`),
+    all(`SELECT j.key AS key, days.browser AS browser, SUM(CASE WHEN ${AGAIN} THEN 0 ELSE 1 END) AS n, SUM(j.value) AS events
+         FROM days, json_each(days.counts) AS j
+         WHERE days.day >= ? AND j.key NOT IN ('app.install', 'day.active', 'day.again') GROUP BY j.key, days.browser`),
+    all(`SELECT ext, COUNT(*) AS n FROM days WHERE day >= ? AND ${ACTIVE} GROUP BY ext ORDER BY n DESC`),
+    all(`SELECT age, COUNT(*) AS n FROM days WHERE day >= ? AND ${ACTIVE} GROUP BY age ORDER BY n DESC`),
+    all(`SELECT day, browser, COUNT(*) AS n FROM days WHERE day >= ? AND ${INSTALL} GROUP BY day, browser ORDER BY day DESC`),
   ]);
   return {
     since,
@@ -127,6 +138,7 @@ async function summary(env, days) {
     features: pivot(features, 'key', ['events']).sort((a, b) => b.n - a.n),
     versions,
     ages,
+    installs: pivot(installs, 'day'),
   };
 }
 
@@ -135,7 +147,9 @@ export function renderSummary(s) {
   const activeBy = Object.fromEntries(s.browsers.map((b) => [b.browser, b.n]));
   const cols = s.browsers.map((b) => b.browser); // only browsers seen in this period, most used first
   const maxUsers = Math.max(1, ...s.features.map((f) => f.n));
-  const unused = EVENTS.filter((e) => !s.features.some((f) => f.key === e));
+  const installed = (s.installs ?? []).reduce((sum, d) => sum + d.n, 0);
+  const installCols = [...new Set((s.installs ?? []).flatMap((d) => Object.keys(d.byBrowser)))];
+  const unused = EVENTS.filter((e) => e !== 'app.install' && !e.startsWith('day.') && !s.features.some((f) => f.key === e));
   const rows = (items, cells) => items.map((i) => `<tr>${cells(i).map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
   const range = [7, 30, 90].map((d) => (d === s.days ? `<b>${d} days</b>` : `<a href="?days=${d}">${d} days</a>`)).join(' · ');
   const head = (names) => names.map((n) => `<th>${esc(n)}</th>`).join('');
@@ -152,7 +166,7 @@ export function renderSummary(s) {
   .muted { color: #6b6b7b; } .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 </style></head><body>
 <h1>Usage counts</h1>
-<p>${range} · since ${esc(s.since)} · <b>${total}</b> active user-days</p>
+<p>${range} · since ${esc(s.since)} · <b>${total}</b> active user-days · <b>${installed}</b> installs</p>
 <p class="muted">A user-day is one browser that used the extension on one day. "User-days" for a feature = user-days with it used at least once; per browser, in brackets, as a share of that browser's active user-days.</p>
 <h2>Browsers</h2>
 <table><tr><th>Browser</th><th>User-days</th><th>Share</th></tr>
@@ -163,7 +177,9 @@ ${rows(s.features, (f) => [esc(f.key), `<span class="bar" style="width:${Math.ro
 </table>
 ${unused.length ? `<p class="muted">Not used in this period: ${unused.map(esc).join(', ')}</p>` : ''}
 <div class="grid">
-<div><h2>Per day</h2><table><tr><th>Day</th><th>Active</th>${head(cols)}</tr>
+<div><h2>Installs per day</h2><table><tr><th>Day</th><th>Installs</th>${head(installCols)}</tr>
+${rows(s.installs ?? [], (d) => [esc(d.day), d.n, ...installCols.map((b) => d.byBrowser[b] ?? '')])}</table>
+<h2>Per day</h2><table><tr><th>Day</th><th>Active</th>${head(cols)}</tr>
 ${rows(s.perDay, (d) => [esc(d.day), d.n, ...cols.map((b) => d.byBrowser[b] ?? '')])}</table></div>
 <div><h2>Versions</h2><table><tr><th>Version</th><th>User-days</th></tr>${rows(s.versions, (v) => [esc(v.ext), v.n])}</table>
 <h2>Days since install</h2><table><tr><th>Age</th><th>User-days</th></tr>${rows(s.ages, (a) => [esc(a.age), a.n])}</table></div>

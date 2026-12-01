@@ -55,7 +55,7 @@ ASK CLICKUP BRAIN (OPTIONAL)
 
 PRIVATE BY DESIGN
 • Uses your own ClickUp API token, stored only in your browser
-• Your recordings, screenshots and tasks go only to ClickUp. The only thing sent to the developer is an anonymous daily count of which features were used (no ID, no pages, no ClickUp data); turn it off in Settings. No tracking, no ads
+• Your recordings, screenshots and tasks go only to ClickUp. The only thing sent to the developer is an anonymous count of installs and of which features were used (no ID, no pages, no ClickUp data); turn it off in Settings. No tracking, no ads
 • Recordings and screenshots stay on your computer until you upload them
 
 GETTING STARTED
@@ -113,7 +113,7 @@ the extension refuses those requests, and the CSP `connect-src` only allows Clic
 **Data usage — what user data is collected** (check these):
 - ☑ **Authentication information** — the user's ClickUp API token (stored locally; sent only to api.clickup.com), and, only when they use the Clips tab ("Save to Clips") or the Brain tab, a short-lived ClickUp session token obtained from their existing sign-in (kept in memory; sent only to ClickUp's own hosts). (Questions typed in the Brain tab go to ClickUp Brain in the user's own workspace, like the task details they type; not stored by the extension.)
 - ☑ **Website content** — screenshots/recordings of pages the user explicitly captures (a recording may include the user's own camera picture as a bubble, if they chose a camera), uploaded to the user's own ClickUp task on request.
-- ☑ **User activity** — anonymous, aggregate counts of which of the extension's own features were used (for example "2 recordings, 1 screenshot"), with the day, extension version, browser and a days-since-install range, sent once per day of use to the developer's stats service (a Cloudflare Worker). No identifier, no IP kept, no web addresses or browsing activity, no ClickUp data or typed text. On by default (anonymous UI usage statistics, per the Web Store user-data FAQ, need disclosure but not prominent consent); Settings → "Share anonymous usage counts" turns it off and shows exactly what is sent.
+- ☑ **User activity** — one message when the extension is installed, and anonymous, aggregate counts of which of the extension's own features were used (for example "2 recordings, 1 screenshot"), with the day, extension version, browser and a days-since-install range, sent during use (at most every two minutes), when the panel opens or closes and at browser startup, to the developer's stats service (a Cloudflare Worker). No identifier, no IP kept, no web addresses or browsing activity, no ClickUp data or typed text. On by default (anonymous UI usage statistics, per the Web Store user-data FAQ, need disclosure but not prominent consent); Settings → "Share anonymous usage counts" turns it off and shows exactly what is sent.
 - ☐ Personally identifiable information, health, financial, personal communications, location, web history — not collected.
 
 **Certifications** (check all three):

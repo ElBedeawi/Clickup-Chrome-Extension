@@ -88,7 +88,7 @@ Declared as **optional** (Firefox only allows this one as optional; the install 
 
 | Category | What it covers here |
 |---|---|
-| `technicalAndInteraction` | Anonymous daily feature counts (for example "2 recordings, 1 screenshot, Brain tab opened"), the extension version, the browser name (always `firefox` here) and a days-since-install bucket, sent once per day of use to the developer's stats Worker (`stats.macawslabs.com`). No ID, no IP kept, no URLs, no ClickUp data, nothing typed. Without this permission the extension neither counts nor sends (also on Firefox < 140, which has no such choice). Settings → "Share anonymous usage counts" turns it off too. |
+| `technicalAndInteraction` | One message at install, then anonymous feature counts (for example "2 recordings, 1 screenshot, Brain tab opened"), the extension version, the browser name (always `firefox` here) and a days-since-install bucket, sent during use (at most every two minutes), when the sidebar opens or closes and at browser startup, to the developer's stats Worker (`stats.macawslabs.com`). No ID, no IP kept, no URLs, no ClickUp data, nothing typed. Without this permission the extension neither counts nor sends (also on Firefox < 140, which has no such choice). Settings → "Share anonymous usage counts" turns it off too. |
 
 Nothing else is sent to the developer, and nothing to any third party; there is no remote code.
 `has_previous_consent` is not set (new listing).
@@ -118,5 +118,5 @@ a84921e02321e582484c1f8126d344b5f33b791fa09c640a52e20ee8632068f1 vision_bundle.m
 191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b models/selfie_segmenter.tflite
 CSP has 'wasm-unsafe-eval' for that WebAssembly (no eval). Its built-in logging to odml.pa.googleapis.com is blocked twice: lib/background-blur.js refuses the fetches, and connect-src only allows *.clickup.com, *.clickup-eu.com and our stats Worker.
 
-Usage counts (optional technicalAndInteraction data): lib/usage.js counts feature use locally and, only with that permission, sends one JSON per day of use to our stats Worker (https://stats.macawslabs.com, source stats/worker.js): an allowlist of event counts (lib/usage-events.js), the version, the browser and a days-since-install bucket. No ID, URL, ClickUp data or typed text.
+Usage counts (optional technicalAndInteraction data): lib/usage.js counts feature use locally and, only with that permission, sends an install event, then small JSONs during use, to our stats Worker (https://stats.macawslabs.com, source stats/worker.js): an allowlist of event counts (lib/usage-events.js), the version, the browser and a days-since-install bucket. No ID, URL, ClickUp data or typed text.
 ```

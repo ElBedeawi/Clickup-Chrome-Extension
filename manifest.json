@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Video & Screenshot Uploader for ClickUp",
   "short_name": "Uploader for ClickUp",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Record your screen or capture and annotate screenshots, then attach them to a new or existing ClickUp task. By Wagih Elbedeawi.",
   "author": "Wagih Elbedeawi",
   "minimum_chrome_version": "123",
@@ -15,7 +15,8 @@
   "permissions": ["sidePanel", "storage", "offscreen", "scripting"],
   "host_permissions": ["https://api.clickup.com/*", "<all_urls>"],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "action": {
     "default_title": "Video & Screenshot Uploader for ClickUp",
